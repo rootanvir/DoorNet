@@ -36,6 +36,9 @@ public sealed class AppSettings
 
     /// <summary>Executables already reported once, so "first internet access" alerts never repeat.</summary>
     public List<string> SeenApps { get; set; } = [];
+
+    /// <summary>Background security monitors (proxy/DNS/ARP/RDP/devices/files/Wi-Fi).</summary>
+    public bool SecurityMonitors { get; set; } = true;
 }
 
 /// <summary>Small JSON store for UI preferences under %LocalAppData%\DoorNet.</summary>

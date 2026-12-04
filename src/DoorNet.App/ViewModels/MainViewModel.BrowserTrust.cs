@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Windows.Input;
 using DoorNet.App.Platform;
 using DoorNet.Capture;
@@ -18,6 +19,7 @@ public sealed partial class MainViewModel
     private string _browserTrustStatus = string.Empty;
     private string _trustActionText = string.Empty;
     private string _npcapStatus = string.Empty;
+    private string _virusTotalScanStatus = string.Empty;
 
     public RelayCommand InstallCertificateCommand { get; private set; } = null!;
     public RelayCommand RemoveCertificateCommand { get; private set; } = null!;
@@ -25,6 +27,7 @@ public sealed partial class MainViewModel
     public RelayCommand RefreshBrowserTrustCommand { get; private set; } = null!;
     public RelayCommand ToggleKeepCertificateCommand { get; private set; } = null!;
     public RelayCommand OpenCertificateManagerCommand { get; private set; } = null!;
+    public RelayCommand ScanFileCommand { get; private set; } = null!;
 
     public bool KeepCertificateInstalled => _keepCertificateInstalled;
     public string KeepCertificateButtonText => _keepCertificateInstalled
@@ -59,6 +62,8 @@ public sealed partial class MainViewModel
         "Tor Browser and apps with certificate pinning cannot be intercepted.";
     public string TrustActionText => _trustActionText;
     public bool HasTrustActionText => _trustActionText.Length > 0;
+    public string VirusTotalScanStatus => _virusTotalScanStatus;
+    public bool HasVirusTotalScanStatus => _virusTotalScanStatus.Length > 0;
 
     public bool IsElevated => Environment.IsPrivilegedProcess;
     public string ElevationStatusText => IsElevated
@@ -82,6 +87,7 @@ public sealed partial class MainViewModel
         RefreshBrowserTrustCommand = new RelayCommand(RefreshTrustStatuses);
         ToggleKeepCertificateCommand = new RelayCommand(ToggleKeepCertificate);
         OpenCertificateManagerCommand = new RelayCommand(OpenCertificateManager);
+        ScanFileCommand = new RelayCommand(() => _ = ScanFileWithVirusTotalAsync());
 
         RefreshTrustStatuses();
     }
@@ -207,6 +213,59 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(KeepCertificateInstalled));
         OnPropertyChanged(nameof(KeepCertificateButtonText));
         RefreshTrustStatuses();
+    }
+
+    private async Task ScanFileWithVirusTotalAsync()
+    {
+        if (!_reputation.IsAvailable)
+        {
+            SetVirusTotalScanStatus("Add a VirusTotal key first.");
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Scan a file with VirusTotal",
+            CheckFileExists = true,
+            Multiselect = false,
+            Filter = "All files (*.*)|*.*"
+        };
+
+        if (dialog.ShowDialog() != true)
+            return;
+
+        SetVirusTotalScanStatus("Hashing the file…");
+
+        try
+        {
+            var hash = await Task.Run(() =>
+            {
+                using var stream = File.OpenRead(dialog.FileName);
+                return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+            }).ConfigureAwait(true);
+
+            SetVirusTotalScanStatus("Checking VirusTotal…");
+            var reputation = await _reputation.LookupAsync(hash).ConfigureAwait(true);
+
+            SetVirusTotalScanStatus(reputation switch
+            {
+                null => $"No report for {Path.GetFileName(dialog.FileName)}.",
+                { Total: 0 } => $"No reports yet for {Path.GetFileName(dialog.FileName)}.",
+                { Malicious: > 0 } => $"{Path.GetFileName(dialog.FileName)}: {reputation.Summary} · {reputation.Detail}",
+                _ => $"{Path.GetFileName(dialog.FileName)}: clean · 0/{reputation.Total}"
+            });
+        }
+        catch (Exception ex)
+        {
+            SetVirusTotalScanStatus($"Scan failed: {ex.Message}");
+        }
+    }
+
+    private void SetVirusTotalScanStatus(string text)
+    {
+        _virusTotalScanStatus = text;
+        OnPropertyChanged(nameof(VirusTotalScanStatus));
+        OnPropertyChanged(nameof(HasVirusTotalScanStatus));
     }
 
     private void OpenCertificateManager()

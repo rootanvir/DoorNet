@@ -188,9 +188,14 @@ public sealed partial class MainViewModel
                 track = new AppAccessTrack(key, NameFor(path), path, now);
                 _appAccess[key] = track;
                 _ = CheckAppReputationAsync(track);
+                track.Touch(connection.RemoteEndpoint, now);
+                continue;
             }
 
+            var resumed = track.LastSeen < now.AddMinutes(-10);
             track.Touch(connection.RemoteEndpoint, now);
+            if (resumed)
+                _monitors?.ReportAppOnline(track.Path, track.Name);
         }
     }
 
@@ -217,6 +222,7 @@ public sealed partial class MainViewModel
                     track.VirusTotalDetail,
                     track.VirusTotalBrush,
                     track.Path,
+                    track.AppInfo,
                     track.FirstSeen));
             }
         }
@@ -244,6 +250,12 @@ public sealed partial class MainViewModel
 
     private async Task CheckAppReputationAsync(AppAccessTrack track)
     {
+        if (string.IsNullOrWhiteSpace(track.AppInfo))
+        {
+            track.AppInfo = await Task.Run(() => AppInfo.Describe(track.Path)).ConfigureAwait(true);
+            RebuildAppAccessAlerts();
+        }
+
         if (!_reputation.IsAvailable)
         {
             ApplyAppReputation(track, "VirusTotal: not configured", "Add a key in Settings → VirusTotal.", SeverityBrushes.Low);
@@ -393,13 +405,16 @@ public sealed partial class MainViewModel
                 "APP",
                 app.App,
                 app.Path,
-                app.EndpointText,
+                string.IsNullOrWhiteSpace(app.AppInfo)
+                    ? app.EndpointText
+                    : $"{app.EndpointText} · {app.AppInfo}",
                 app.VirusTotalText,
                 app.VirusTotalDetail,
                 app.VirusTotalBrush,
                 app.SeenText,
                 true,
                 app,
+                null,
                 null,
                 app.SeenAt));
         }
@@ -419,7 +434,27 @@ public sealed partial class MainViewModel
                 false,
                 null,
                 site,
+                null,
                 site.SeenAt));
+        }
+
+        foreach (var monitor in MonitorAlerts)
+        {
+            rows.Add(new AlertEventRow(
+                "monitor:" + monitor.Key,
+                monitor.Kind,
+                monitor.Title,
+                monitor.Detail,
+                string.Empty,
+                monitor.Kind,
+                monitor.Detail,
+                monitor.SeverityBrush,
+                monitor.SeenText,
+                false,
+                null,
+                null,
+                monitor,
+                monitor.SeenAt));
         }
 
         rows.Sort((left, right) => right.SortTime.CompareTo(left.SortTime));
@@ -445,6 +480,11 @@ public sealed partial class MainViewModel
             DismissAppAlert(app);
         else if (alert.Site is { } site)
             DismissBlockedSite(site);
+        else if (alert.Monitor is { } monitor)
+        {
+            MonitorAlerts.Remove(monitor);
+            RebuildAlertEvents();
+        }
     }
 
     private void CopyAlertEvent(object? parameter)
@@ -456,6 +496,8 @@ public sealed partial class MainViewModel
             CopyAppAlert(app);
         else if (alert.Site is { } site)
             CopyBlockedSite(site);
+        else if (alert.Monitor is { } monitor)
+            CopyMonitorAlert(monitor);
     }
 
     private void DismissBlockedSite(object? parameter)
@@ -586,6 +628,7 @@ public sealed partial class MainViewModel
         public string VirusTotalText { get; set; } = "VirusTotal: waiting";
         public string VirusTotalDetail { get; set; } = string.Empty;
         public Brush VirusTotalBrush { get; set; } = SeverityBrushes.Low;
+        public string AppInfo { get; set; } = string.Empty;
         public int Risk { get; set; }
 
         public string EndpointText => _endpoints.Count == 0

@@ -83,6 +83,56 @@ public sealed class WindowsFirewallController : IFirewallController
         }
     }
 
+    /// <summary>
+    /// Compact fingerprint of DoorNet's own firewall rules. Used by the security monitor to
+    /// notice when a rule is added, removed, re-enabled or edited outside the app.
+    /// </summary>
+    public string GetRuleSnapshot(bool allGroups = false)
+    {
+        lock (_sync)
+        {
+            try
+            {
+                var parts = new List<string>();
+                foreach (dynamic rule in Rules)
+                {
+                    string grouping;
+                    try
+                    {
+                        grouping = rule.Grouping as string ?? string.Empty;
+                    }
+                    catch (Exception)
+                    {
+                        continue;
+                    }
+
+                    if (!allGroups
+                        && !string.Equals(grouping, FirewallRuleNames.Group, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    parts.Add($"{grouping}|{rule.Name}|{rule.Enabled}|{rule.Action}|{rule.Direction}");
+                }
+
+                parts.Sort(StringComparer.Ordinal);
+                if (parts.Count == 0)
+                    return "no DoorNet rules";
+
+                var fingerprint = string.Join(";", parts);
+                var hash = Convert.ToHexString(
+                    System.Security.Cryptography.SHA256.HashData(
+                        System.Text.Encoding.UTF8.GetBytes(fingerprint)))[..8];
+
+                return $"{parts.Count} rule(s) · {hash}";
+            }
+            catch (Exception)
+            {
+                return "unavailable";
+            }
+        }
+    }
+
     public bool IsBlocked(string? executablePath)
     {
         var normalized = Normalise(executablePath);

@@ -206,6 +206,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         InitializeBrowserTrust();
         InitializeInspector();
         InitializeAlerts();
+        InitializeMonitors();
 
         var settings = SettingsStore.Load();
         LoadAlertSettings(settings);
@@ -529,15 +530,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         get
         {
+            var monitors = AlertEvents.Count(alert => alert.Monitor is not null);
             var apps = AlertEvents.Count(alert => alert.IsApp);
-            var blocked = AlertEvents.Count - apps;
+            var blocked = AlertEvents.Count - apps - monitors;
 
-            return (blocked, apps) switch
+            return (blocked, apps, monitors) switch
             {
-                (0, 0) => "No new app connections or blocked-site attempts.",
-                (var sites, 0) => $"{sites} blocked-site attempt(s)",
-                (0, var newApps) => $"{newApps} app(s) went online for the first time",
-                var (sites2, newApps2) => $"{newApps2} new app connection(s) · {sites2} blocked-site attempt(s)"
+                (0, 0, 0) => "No app, blocked-site or monitor events.",
+                (var sites, 0, 0) => $"{sites} blocked-site attempt(s)",
+                (0, var newApps, 0) => $"{newApps} app(s) went online for the first time",
+                (0, 0, var watched) => $"{watched} security-monitor event(s)",
+                var (sites2, newApps2, watched2) =>
+                    $"{newApps2} app · {sites2} blocked · {watched2} monitor event(s)"
             };
         }
     }
@@ -1137,7 +1141,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             pageCount > 1,
             page > 0,
             page < pageCount - 1,
-            summary.Path ?? $"PID {summary.Apps[0].ProcessId}");
+            string.IsNullOrWhiteSpace(summary.Path)
+                ? $"PID {summary.Apps[0].ProcessId}"
+                : $"{summary.Path}\n{AppInfo.Cached(summary.Path)}".TrimEnd());
     }
 
     private sealed record AppSummary(
@@ -2112,6 +2118,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             TrackBlockedAttempt(process, assessment.Url, assessment.Host, now);
 
+            if (!assessment.IsExempt && assessment.Score >= 50)
+                _monitors?.ReportSuspiciousHost(assessment.Host, process, assessment.Score, assessment.Reasons);
+
             var key = process + "|" + assessment.Url;
             if (!_urlTracks.TryGetValue(key, out var track))
             {
@@ -2596,6 +2605,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _aircraftCts?.Cancel();
         _aircraftCts?.Dispose();
         _inspectorTimer?.Stop();
+        _monitors?.Dispose();
         _packetCapture.Stop();
         _httpsProxy.Stop(removeCertificate: !_keepCertificateInstalled);
         _geo.Dispose();

@@ -401,9 +401,20 @@ public sealed record AppAccessAlertRow(
     string VirusTotalDetail,
     Brush VirusTotalBrush,
     string Detail,
+    string AppInfo,
     DateTimeOffset SeenAt);
 
-/// <summary>One line in the combined Alerts list: a new app or a blocked-site attempt.</summary>
+/// <summary>A security-monitor event shown in the Alerts list.</summary>
+public sealed record MonitorAlertRow(
+    string Key,
+    string Kind,
+    string Title,
+    string Detail,
+    string SeenText,
+    Brush SeverityBrush,
+    DateTimeOffset SeenAt);
+
+/// <summary>One line in the combined Alerts list: app, blocked site or monitor event.</summary>
 public sealed record AlertEventRow(
     string Key,
     string Kind,
@@ -417,6 +428,7 @@ public sealed record AlertEventRow(
     bool IsApp,
     AppAccessAlertRow? App,
     BlockedSiteAlertRow? Site,
+    MonitorAlertRow? Monitor,
     DateTimeOffset SortTime);
 
 /// <summary>Colours shared by the threat rows; scores are advisory, so they stay readable.</summary>

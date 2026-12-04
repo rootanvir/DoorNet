@@ -205,6 +205,11 @@ branding are not reused).
   gambling, fake news, social) that writes the selected StevenBlack lists into the Windows hosts
   file. Detection weights still score pages in the Traffic tab; the optional VirusTotal key is
   used for the first-access app check in Alerts. Neither is a separate Rules section.
+- Security monitors (Settings): a background poller for system driver/hosts changes, LAN device
+  changes, proxy/DNS settings, ARP gateway and duplicate-MAC changes, RDP listeners/connections,
+  firewall rule fingerprints, mixed open/secured Wi-Fi SSIDs, suspicious browser hosts and an
+  idle-time "while you were away" digest. Events merge into the same Alerts list. Remote/cloud
+  relay is not implemented because it requires a server endpoint.
 - Status row: download, upload and session-total tiles. Large tabular numerals.
 - Map card: title row with an inline live/paused pill next to the legend, then the world map.
 - Main chart: 90 s dual-series area chart, auto-scaled, drawn natively (no chart library).
