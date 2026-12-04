@@ -4059,7 +4059,7 @@
                                 <TextBlock Text="{Binding ReputationStatusText}"
                                            Style="{StaticResource Caption}"
                                            Margin="0,4,0,0" />
-                                <TextBlock Text="Optional. When a key is present, hosts that already look suspicious are checked against VirusTotal and the verdict adds up to +60 to their score. The key comes from here first, then the VIRUSTOTAL_API_KEY environment variable, then .env."
+                                <TextBlock Text="Optional. When a key is present, the executable behind each first-access alert is hashed and looked up on VirusTotal; the verdict appears on that alert. The key comes from here first, then the VIRUSTOTAL_API_KEY environment variable, then .env."
                                            Style="{StaticResource Caption}"
                                            TextWrapping="Wrap"
                                            Margin="0,8,0,0" />
@@ -4112,7 +4112,7 @@
                                             Command="{Binding SaveApiKeyCommand}" />
                                 </Grid>
 
-                                <TextBlock Text="Only suspicious hosts are looked up — never full URLs, never private addresses. Results are cached for a day and requests are spaced to respect the free tier."
+                                <TextBlock Text="Only SHA-256 hashes of newly seen executables are sent — never URLs, document contents or private addresses. Results are cached for a day and requests are spaced to respect the free tier."
                                            Style="{StaticResource Caption}"
                                            FontSize="10"
                                            TextWrapping="Wrap"
