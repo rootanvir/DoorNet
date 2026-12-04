@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using DoorNet.Core.Scanning;
 using Xunit;
 
@@ -124,5 +125,73 @@ public sealed class ScannerTests
         var (kind, system) = DeviceClassifier.Classify("", "", [], false, false);
         Assert.Equal(DeviceKind.Unknown, kind);
         Assert.Equal("—", system);
+    }
+
+    [Fact]
+    public void PortSpec_ParsesListsRangesAndPresets()
+    {
+        Assert.True(PortSpec.TryParse("22, 80,443", out var list, out _));
+        Assert.Equal(new[] { 22, 80, 443 }, list);
+
+        Assert.True(PortSpec.TryParse("1-4", out var range, out _));
+        Assert.Equal(new[] { 1, 2, 3, 4 }, range);
+
+        Assert.True(PortSpec.TryParse("COMMON", out var common, out _));
+        Assert.Equal(PortSpec.Common, common);
+
+        Assert.True(PortSpec.TryParse("web", out var web, out _));
+        Assert.Equal(PortSpec.Web, web);
+    }
+
+    [Fact]
+    public void PortSpec_DeduplicatesAndSorts()
+    {
+        Assert.True(PortSpec.TryParse("443, 80, 80, 22-23, 22", out var ports, out _));
+        Assert.Equal(new[] { 22, 23, 80, 443 }, ports);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("abc")]
+    [InlineData("0")]
+    [InlineData("65536")]
+    [InlineData("90-80")]
+    [InlineData("1-")]
+    [InlineData("22,,abc")]
+    public void PortSpec_RejectsInvalidInput(string text)
+    {
+        Assert.False(PortSpec.TryParse(text, out _, out var error));
+        Assert.NotEmpty(error);
+    }
+
+    [Fact]
+    public void ServiceNames_KnowsCommonPorts()
+    {
+        Assert.Equal("SSH", ServiceNames.For(22));
+        Assert.Equal("HTTPS", ServiceNames.For(443));
+        Assert.Equal("Unknown", ServiceNames.For(64999));
+    }
+
+    [Fact]
+    public async Task PortScanner_FindsAListeningPort()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var scanner = new PortScanner(timeoutMs: 750);
+            var result = await scanner.ScanAsync("127.0.0.1", [port]);
+
+            Assert.Equal(1, result.Scanned);
+            Assert.Equal("127.0.0.1", result.Address);
+            Assert.Contains(result.OpenPorts, open => open.Port == port);
+        }
+        finally
+        {
+            listener.Stop();
+        }
     }
 }

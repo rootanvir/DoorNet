@@ -21,7 +21,6 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
 $project = Join-Path $root 'src\DoorNet.App\DoorNet.App.csproj'
-$exe = Join-Path $root 'src\DoorNet.App\bin\Debug\net10.0-windows\DoorNet.App.exe'
 
 if (Get-Process -Name 'DoorNet.App' -ErrorAction SilentlyContinue) {
     Write-Host 'DoorNet is already running. Close it first (the running app locks bin\ binaries).' -ForegroundColor Yellow
@@ -33,6 +32,17 @@ Write-Host 'Building DoorNet...' -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) {
     Write-Host 'Build failed.' -ForegroundColor Red
     exit $LASTEXITCODE
+}
+
+# The target framework directory changes when the Windows SDK version changes, so locate
+# the freshly built executable instead of hard-coding a bin\Debug\net... path.
+$exe = Get-ChildItem -Path (Join-Path $root 'src\DoorNet.App\bin\Debug') -Filter 'DoorNet.App.exe' -Recurse -ErrorAction SilentlyContinue |
+    Sort-Object LastWriteTime -Descending |
+    Select-Object -First 1 -ExpandProperty FullName
+
+if (-not $exe -or -not (Test-Path $exe)) {
+    Write-Host 'The built DoorNet.App.exe was not found.' -ForegroundColor Red
+    exit 1
 }
 
 Write-Host ("Starting {0}" -f $exe) -ForegroundColor Cyan

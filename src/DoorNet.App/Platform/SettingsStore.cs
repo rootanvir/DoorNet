@@ -13,11 +13,29 @@ public sealed class AppSettings
     /// </summary>
     public bool AutoElevate { get; set; } = true;
 
-    /// <summary>Hosts the user marked as safe; the URL analyzer leaves them alone.</summary>
-    public List<string> WhitelistedHosts { get; set; } = [];
-
     /// <summary>VirusTotal key entered in the app; empty falls back to .env / environment.</summary>
     public string VirusTotalApiKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Leave the HTTPS interception certificate trusted after capture stops. This avoids a
+    /// browser restart when capture is turned back on, at the cost of keeping the root installed.
+    /// </summary>
+    public bool KeepCertificateInstalled { get; set; }
+
+    /// <summary>Website-blocker categories written to the hosts file; defaults to adult content.</summary>
+    public List<string> BlockerCategories { get; set; } = ["porn"];
+
+    /// <summary>Domains the website blocker must never write into the hosts file.</summary>
+    public List<string> BlockerAllowedDomains { get; set; } = [];
+
+    /// <summary>Raise an alert the first time an application opens an internet connection.</summary>
+    public bool AppAccessAlerts { get; set; } = true;
+
+    /// <summary>Executables the user allowed from an app-access alert; they stop raising one.</summary>
+    public List<string> AllowedApps { get; set; } = [];
+
+    /// <summary>Executables already reported once, so "first internet access" alerts never repeat.</summary>
+    public List<string> SeenApps { get; set; } = [];
 }
 
 /// <summary>Small JSON store for UI preferences under %LocalAppData%\DoorNet.</summary>
@@ -57,36 +75,11 @@ public static class SettingsStore
         }
     }
 
-    /// <summary>Adds a host to the whitelist, keeping the rest of the settings untouched.</summary>
-    public static void WhitelistHost(string host)
-    {
-        if (string.IsNullOrWhiteSpace(host))
-            return;
-
-        var settings = Load();
-        if (settings.WhitelistedHosts.Contains(host, StringComparer.OrdinalIgnoreCase))
-            return;
-
-        settings.WhitelistedHosts.Add(host);
-        Save(settings);
-    }
-
     /// <summary>Stores (or clears, when empty) the VirusTotal key entered in the app.</summary>
     public static void SaveApiKey(string? key)
     {
         var settings = Load();
         settings.VirusTotalApiKey = key?.Trim() ?? string.Empty;
         Save(settings);
-    }
-
-    /// <summary>Removes one host from the whitelist, keeping the rest of the settings.</summary>
-    public static void RemoveWhitelistedHost(string host)
-    {
-        var settings = Load();
-        var removed = settings.WhitelistedHosts.RemoveAll(value =>
-            string.Equals(value, host, StringComparison.OrdinalIgnoreCase));
-
-        if (removed > 0)
-            Save(settings);
     }
 }

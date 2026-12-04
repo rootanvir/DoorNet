@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Diagnostics;
 using System.IO;
+using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Threading;
@@ -24,7 +25,7 @@ namespace DoorNet.App.ViewModels;
 /// Drives the dashboard: one 1 Hz timer, one sampler, and two row collections that are
 /// synchronised in place so the UI never flickers.
 /// </summary>
-public sealed class MainViewModel : ObservableObject, IDisposable
+public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
     private const int HistoryCapacity = 90;
     private const int TabPageSize = 10;
@@ -40,6 +41,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly HashSet<string> _expanded = new(StringComparer.Ordinal);
     private readonly GeoLocator _geo = new();
     private readonly NetworkScanner _scanner = new();
+    private readonly PortScanner _portScanner = new();
+    private readonly WifiScanner _wifiScanner = new();
+    private readonly BluetoothScanner _bluetoothScanner = new();
+    private readonly LocationScanner _locationScanner = new();
+    private readonly LocationInsights _locationInsights = new();
+    private readonly UpnpScanner _upnpScanner = new();
     private readonly MacVendorLookup _macVendors = new();
     private readonly Dictionary<string, GeoPoint> _remoteGeo = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _geoPending = new(StringComparer.OrdinalIgnoreCase);
@@ -55,8 +62,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _trafficTimer;
     private bool _trafficSampling;
     private readonly Dictionary<string, UrlTrack> _urlTracks = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _dismissedAlerts = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _allowedHosts;
     private readonly VirusTotalClient _reputation = new();
     private Dictionary<string, RecentTraffic> _recentTraffic = new(StringComparer.Ordinal);
     private List<TrafficRow> _allTraffic = [];
@@ -93,6 +98,54 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string _scannerStatus = "Not scanned yet — run a scan to list the devices on this network.";
     private string _scannerSubnet = "—";
     private string _scannerSummary = string.Empty;
+    private bool _isPortScanning;
+    private string _portScanHost = string.Empty;
+    private string _portScanSpec = "Common";
+    private string _portScanStatus = "Choose a host and run a scan to see which TCP services answer.";
+    private string _portScanSummary = string.Empty;
+    private string _portScanTarget = "—";
+    private string _portScanEmptyTitle = "No port scan yet";
+    private string _portScanEmptyText = "Enter a host name or IP, choose the ports, then run a scan.";
+    private CancellationTokenSource? _portScanCts;
+    private bool _isWifiScanning;
+    private string _wifiStatus = "Run a scan to list nearby access points.";
+    private string _wifiSummary = string.Empty;
+    private string _wifiInterface = "—";
+    private string _wifiEmptyTitle = "No Wi-Fi scan yet";
+    private string _wifiEmptyText = "Scan to list access points, channels, signal and security.";
+    private bool _isBluetoothScanning;
+    private string _bluetoothStatus = "Listen for nearby Bluetooth LE devices for eight seconds.";
+    private string _bluetoothSummary = string.Empty;
+    private string _bluetoothEmptyTitle = "No Bluetooth scan yet";
+    private string _bluetoothEmptyText = "Keep the target device awake and advertising, then run a scan.";
+    private CancellationTokenSource? _bluetoothCts;
+    private bool _isLocating;
+    private string _locationStatus = "Find a GPS or Windows location fix, or fall back to city-level IP location.";
+    private string _locationCoordinates = "—";
+    private string _locationAccuracy = "—";
+    private string _locationAltitude = "—";
+    private string _locationSpeed = "—";
+    private string _locationHeading = "—";
+    private string _locationAddress = "—";
+    private string _locationSource = "—";
+    private string _locationCity = "—";
+    private string _locationNetwork = "—";
+    private string _locationUpdated = "—";
+    private string _locationNote = "Windows location is tried first. Access can be allowed in Settings → Privacy → Location.";
+    private string _locationInsightsStatus = string.Empty;
+    private string _locationNearbySummary = "No nearby places loaded yet.";
+    private IReadOnlyList<NearbyPlace> _nearbyMapPlaces = [];
+    private bool _isApproximateLocation;
+    private double _locationLatitude = double.NaN;
+    private double _locationLongitude = double.NaN;
+    private CancellationTokenSource? _locationInsightsCts;
+    private IReadOnlyList<GeoMarker> _locationMapMarkers = Array.Empty<GeoMarker>();
+    private bool _hasLocationFix;
+    private bool _isUpnpScanning;
+    private string _upnpStatus = "Discover routers, TVs, consoles and media servers that answer SSDP.";
+    private string _upnpSummary = string.Empty;
+    private string _upnpEmptyTitle = "No UPnP scan yet";
+    private string _upnpEmptyText = "Run a scan to list UPnP devices on this network.";
     private int _analyzedUrlCount;
     private int _suspiciousUrlCount;
     private bool _rebuilding;
@@ -136,19 +189,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         NextTabsCommand = new RelayCommand<object?>(row => ChangeTabPage(row, 1));
         ToggleFirewallCommand = new RelayCommand(ToggleFirewall);
         ScanNetworkCommand = new RelayCommand(() => _ = ScanNetworkAsync());
-        DismissAlertCommand = new RelayCommand<object?>(DismissAlert);
-        WhitelistAlertCommand = new RelayCommand<object?>(WhitelistAlert);
-        CopyAlertCommand = new RelayCommand<object?>(CopyAlert);
+        RunPortScanCommand = new RelayCommand(() => _ = RunPortScanAsync());
+        CancelPortScanCommand = new RelayCommand(CancelPortScan);
+        UsePortPresetCommand = new RelayCommand<object?>(UsePortPreset);
+        ScanDevicePortsCommand = new RelayCommand<object?>(ScanDevicePorts);
+        ScanWifiCommand = new RelayCommand(() => _ = ScanWifiAsync());
+        ScanBluetoothCommand = new RelayCommand(() => _ = ScanBluetoothAsync());
+        CancelBluetoothCommand = new RelayCommand(CancelBluetoothScan);
+        FindLocationCommand = new RelayCommand(() => _ = FindLocationAsync());
+        ScanUpnpCommand = new RelayCommand(() => _ = ScanUpnpAsync());
         SaveApiKeyCommand = new RelayCommand(SaveApiKey);
         ClearApiKeyCommand = new RelayCommand(ClearApiKey);
-        RemoveWhitelistedHostCommand = new RelayCommand<object?>(RemoveWhitelistedHost);
         SelectProtocolFilterCommand = new RelayCommand<object?>(SelectProtocolFilter);
+        InitializeLocationTools();
+        InitializeWebsiteBlocker();
+        InitializeBrowserTrust();
+        InitializeInspector();
+        InitializeAlerts();
 
-        _allowedHosts = new HashSet<string>(SettingsStore.Load().WhitelistedHosts, StringComparer.OrdinalIgnoreCase);
-        LoadWhitelistedHosts();
-
-        foreach (var rule in UrlAnalyzer.Rules)
-            DetectionRules.Add(new DetectionRuleRow(rule.Id, rule.Title, $"+{rule.Weight}", rule.Detail));
+        var settings = SettingsStore.Load();
+        LoadAlertSettings(settings);
 
         CanOfferElevation = !Environment.IsPrivilegedProcess;
 
@@ -176,6 +236,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         _timer.Start();
         _trafficTimer.Start();
+        SeedHistory();
         _ = TickAsync();
         _ = LocateSelfAsync();
         _ = LoadLocalNetworkAsync();
@@ -185,12 +246,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<ConnectionGroupRow> Connections { get; } = [];
     public ObservableCollection<AppRow> Apps { get; } = [];
     public ObservableCollection<ScannerRow> ScanDevices { get; } = [];
+    public ObservableCollection<PortScanRow> PortScanResults { get; } = [];
+    public ObservableCollection<WifiRow> WifiNetworks { get; } = [];
+    public ObservableCollection<BluetoothRow> BluetoothDevices { get; } = [];
+    public ObservableCollection<UpnpRow> UpnpDevices { get; } = [];
+    public ObservableCollection<NearbyPlaceRow> NearbyPlaces { get; } = [];
     public ObservableCollection<UrlFindingRow> UrlFindings { get; } = [];
-    public ObservableCollection<UrlAlertRow> UrlAlerts { get; } = [];
-    public ObservableCollection<DetectionRuleRow> DetectionRules { get; } = [];
-    public ObservableCollection<ReputationRow> Reputations { get; } = [];
     public ObservableCollection<TrafficRow> Traffic { get; } = [];
-    public ObservableCollection<string> WhitelistedHosts { get; } = [];
 
     /// <summary>Protocol choices for the Traffic filter, rebuilt from what is on screen.</summary>
     public ObservableCollection<ProtocolFilterOption> ProtocolFilters { get; } = [];
@@ -207,12 +269,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand<object?> NextTabsCommand { get; }
     public RelayCommand ToggleFirewallCommand { get; }
     public RelayCommand ScanNetworkCommand { get; }
-    public RelayCommand<object?> DismissAlertCommand { get; }
-    public RelayCommand<object?> WhitelistAlertCommand { get; }
-    public RelayCommand<object?> CopyAlertCommand { get; }
+    public RelayCommand RunPortScanCommand { get; }
+    public RelayCommand CancelPortScanCommand { get; }
+    public RelayCommand<object?> UsePortPresetCommand { get; }
+    public RelayCommand<object?> ScanDevicePortsCommand { get; }
+    public RelayCommand ScanWifiCommand { get; }
+    public RelayCommand ScanBluetoothCommand { get; }
+    public RelayCommand CancelBluetoothCommand { get; }
+    public RelayCommand FindLocationCommand { get; }
+    public RelayCommand ScanUpnpCommand { get; }
+
     public RelayCommand SaveApiKeyCommand { get; }
     public RelayCommand ClearApiKeyCommand { get; }
-    public RelayCommand<object?> RemoveWhitelistedHostCommand { get; }
+
     public RelayCommand<object?> SelectProtocolFilterCommand { get; }
 
     /// <summary>Master switch for every DoorNet firewall rule.</summary>
@@ -226,6 +295,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Raised after the palette changes so the window can restyle its native chrome.</summary>
     public event EventHandler? ThemeChanged;
+
+    /// <summary>Raised when a device row asks to move to the Port scan section.</summary>
+    public event EventHandler? PortScanRequested;
 
     public string ThemeGlyph => _theme == AppTheme.Dark ? "\uE706" : "\uE708";
 
@@ -267,10 +339,156 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string ScannerSummaryText { get => _scannerSummary; private set => SetProperty(ref _scannerSummary, value); }
     public bool HasScanResults => ScanDevices.Count > 0;
 
-    /// <summary>Header label carries the live count so alerts are visible from any tab.</summary>
-    public string AlertsTabLabel => UrlAlerts.Count == 0 ? "Alerts" : $"Alerts ({UrlAlerts.Count})";
+    public string PortScanHost
+    {
+        get => _portScanHost;
+        set => SetProperty(ref _portScanHost, value);
+    }
 
-    public bool HasUrlAlerts => UrlAlerts.Count > 0;
+    public string PortScanSpec
+    {
+        get => _portScanSpec;
+        set => SetProperty(ref _portScanSpec, value);
+    }
+
+    public bool IsPortScanning
+    {
+        get => _isPortScanning;
+        private set
+        {
+            if (!SetProperty(ref _isPortScanning, value))
+                return;
+
+            OnPropertyChanged(nameof(PortScanButtonText));
+            OnPropertyChanged(nameof(PortScanButtonEnabled));
+            OnPropertyChanged(nameof(ShowPortScanEmpty));
+        }
+    }
+
+    public string PortScanButtonText => IsPortScanning ? "Scanning…" : "Scan ports";
+    public bool PortScanButtonEnabled => !IsPortScanning;
+    public string PortScanStatusText { get => _portScanStatus; private set => SetProperty(ref _portScanStatus, value); }
+    public string PortScanSummaryText { get => _portScanSummary; private set => SetProperty(ref _portScanSummary, value); }
+    public string PortScanTargetText { get => _portScanTarget; private set => SetProperty(ref _portScanTarget, value); }
+    public string PortScanEmptyTitle { get => _portScanEmptyTitle; private set => SetProperty(ref _portScanEmptyTitle, value); }
+    public string PortScanEmptyText { get => _portScanEmptyText; private set => SetProperty(ref _portScanEmptyText, value); }
+    public bool HasPortScanResults => PortScanResults.Count > 0;
+    public bool ShowPortScanEmpty => !HasPortScanResults;
+
+    public bool IsWifiScanning
+    {
+        get => _isWifiScanning;
+        private set
+        {
+            if (!SetProperty(ref _isWifiScanning, value))
+                return;
+
+            OnPropertyChanged(nameof(WifiScanButtonText));
+            OnPropertyChanged(nameof(WifiScanButtonEnabled));
+            OnPropertyChanged(nameof(ShowWifiEmpty));
+        }
+    }
+
+    public string WifiScanButtonText => IsWifiScanning ? "Scanning…" : "Scan Wi-Fi";
+    public bool WifiScanButtonEnabled => !IsWifiScanning;
+    public string WifiStatusText { get => _wifiStatus; private set => SetProperty(ref _wifiStatus, value); }
+    public string WifiSummaryText { get => _wifiSummary; private set => SetProperty(ref _wifiSummary, value); }
+    public string WifiInterfaceText { get => _wifiInterface; private set => SetProperty(ref _wifiInterface, value); }
+    public string WifiEmptyTitle { get => _wifiEmptyTitle; private set => SetProperty(ref _wifiEmptyTitle, value); }
+    public string WifiEmptyText { get => _wifiEmptyText; private set => SetProperty(ref _wifiEmptyText, value); }
+    public bool HasWifiResults => WifiNetworks.Count > 0;
+    public bool ShowWifiEmpty => !HasWifiResults;
+
+    public bool IsBluetoothScanning
+    {
+        get => _isBluetoothScanning;
+        private set
+        {
+            if (!SetProperty(ref _isBluetoothScanning, value))
+                return;
+
+            OnPropertyChanged(nameof(BluetoothScanButtonText));
+            OnPropertyChanged(nameof(BluetoothScanButtonEnabled));
+            OnPropertyChanged(nameof(ShowBluetoothEmpty));
+        }
+    }
+
+    public string BluetoothScanButtonText => IsBluetoothScanning ? "Listening…" : "Scan Bluetooth";
+    public bool BluetoothScanButtonEnabled => !IsBluetoothScanning;
+    public string BluetoothStatusText { get => _bluetoothStatus; private set => SetProperty(ref _bluetoothStatus, value); }
+    public string BluetoothSummaryText { get => _bluetoothSummary; private set => SetProperty(ref _bluetoothSummary, value); }
+    public string BluetoothEmptyTitle { get => _bluetoothEmptyTitle; private set => SetProperty(ref _bluetoothEmptyTitle, value); }
+    public string BluetoothEmptyText { get => _bluetoothEmptyText; private set => SetProperty(ref _bluetoothEmptyText, value); }
+    public bool HasBluetoothResults => BluetoothDevices.Count > 0;
+    public bool ShowBluetoothEmpty => !HasBluetoothResults;
+
+    public bool IsLocating
+    {
+        get => _isLocating;
+        private set
+        {
+            if (!SetProperty(ref _isLocating, value))
+                return;
+
+            OnPropertyChanged(nameof(FindLocationButtonText));
+            OnPropertyChanged(nameof(FindLocationButtonEnabled));
+        }
+    }
+
+    public string FindLocationButtonText => IsLocating ? "Locating…" : "Find location";
+    public bool FindLocationButtonEnabled => !IsLocating;
+    public string LocationStatusText { get => _locationStatus; private set => SetProperty(ref _locationStatus, value); }
+    public string LocationCoordinatesText { get => _locationCoordinates; private set => SetProperty(ref _locationCoordinates, value); }
+    public string LocationAccuracyText { get => _locationAccuracy; private set => SetProperty(ref _locationAccuracy, value); }
+    public string LocationAltitudeText { get => _locationAltitude; private set => SetProperty(ref _locationAltitude, value); }
+    public string LocationSpeedText { get => _locationSpeed; private set => SetProperty(ref _locationSpeed, value); }
+    public string LocationHeadingText { get => _locationHeading; private set => SetProperty(ref _locationHeading, value); }
+    public string LocationAddressText { get => _locationAddress; private set => SetProperty(ref _locationAddress, value); }
+    public string LocationSourceText { get => _locationSource; private set => SetProperty(ref _locationSource, value); }
+    public string LocationCityText { get => _locationCity; private set => SetProperty(ref _locationCity, value); }
+    public string LocationNetworkText { get => _locationNetwork; private set => SetProperty(ref _locationNetwork, value); }
+    public string LocationUpdatedText { get => _locationUpdated; private set => SetProperty(ref _locationUpdated, value); }
+    public string LocationNoteText { get => _locationNote; private set => SetProperty(ref _locationNote, value); }
+    public string LocationInsightsStatusText { get => _locationInsightsStatus; private set => SetProperty(ref _locationInsightsStatus, value); }
+    public string LocationNearbySummaryText { get => _locationNearbySummary; private set => SetProperty(ref _locationNearbySummary, value); }
+    public IReadOnlyList<NearbyPlace> NearbyMapPlaces { get => _nearbyMapPlaces; private set => SetProperty(ref _nearbyMapPlaces, value); }
+    public bool IsApproximateLocation { get => _isApproximateLocation; private set => SetProperty(ref _isApproximateLocation, value); }
+    public double LocationLatitude { get => _locationLatitude; private set => SetProperty(ref _locationLatitude, value); }
+    public double LocationLongitude { get => _locationLongitude; private set => SetProperty(ref _locationLongitude, value); }
+    public bool HasLocationFix { get => _hasLocationFix; private set => SetProperty(ref _hasLocationFix, value); }
+    public IReadOnlyList<GeoMarker> LocationMapMarkers
+    {
+        get => _locationMapMarkers;
+        private set => SetProperty(ref _locationMapMarkers, value);
+    }
+
+    public bool IsUpnpScanning
+    {
+        get => _isUpnpScanning;
+        private set
+        {
+            if (!SetProperty(ref _isUpnpScanning, value))
+                return;
+
+            OnPropertyChanged(nameof(UpnpScanButtonText));
+            OnPropertyChanged(nameof(UpnpScanButtonEnabled));
+            OnPropertyChanged(nameof(ShowUpnpEmpty));
+        }
+    }
+
+    public string UpnpScanButtonText => IsUpnpScanning ? "Scanning…" : "Scan UPnP";
+    public bool UpnpScanButtonEnabled => !IsUpnpScanning;
+    public string UpnpStatusText { get => _upnpStatus; private set => SetProperty(ref _upnpStatus, value); }
+    public string UpnpSummaryText { get => _upnpSummary; private set => SetProperty(ref _upnpSummary, value); }
+    public string UpnpEmptyTitle { get => _upnpEmptyTitle; private set => SetProperty(ref _upnpEmptyTitle, value); }
+    public string UpnpEmptyText { get => _upnpEmptyText; private set => SetProperty(ref _upnpEmptyText, value); }
+    public bool HasUpnpResults => UpnpDevices.Count > 0;
+    public bool ShowUpnpEmpty => !HasUpnpResults;
+
+    /// <summary>Header label carries the event count so alerts are visible from any tab.</summary>
+    public string AlertsTabLabel => AlertEvents.Count is var count and > 0
+        ? $"Alerts ({count})"
+        : "Alerts";
 
     /// <summary>Summary line for the Traffic tab.</summary>
     public string TrafficSummary
@@ -299,7 +517,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool HasWhitelistedHosts => WhitelistedHosts.Count > 0;
+
 
     public string UrlScanSummary
     {
@@ -307,9 +525,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _urlScanSummary, value);
     }
 
-    public string UrlAlertsSummary => HasUrlAlerts
-        ? $"{UrlAlerts.Count} suspicious address(es) need a decision"
-        : "Nothing suspicious right now.";
+    public string AlertsSummary
+    {
+        get
+        {
+            var apps = AlertEvents.Count(alert => alert.IsApp);
+            var blocked = AlertEvents.Count - apps;
+
+            return (blocked, apps) switch
+            {
+                (0, 0) => "No new app connections or blocked-site attempts.",
+                (var sites, 0) => $"{sites} blocked-site attempt(s)",
+                (0, var newApps) => $"{newApps} app(s) went online for the first time",
+                var (sites2, newApps2) => $"{newApps2} new app connection(s) · {sites2} blocked-site attempt(s)"
+            };
+        }
+    }
 
     public int AnalyzedUrlCount { get => _analyzedUrlCount; private set => SetProperty(ref _analyzedUrlCount, value); }
 
@@ -317,8 +548,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>VirusTotal state: configured (with a masked key) or the reason it is not.</summary>
     public string ReputationStatusText => _reputation.StatusText;
-
-    public bool IsReputationAvailable => _reputation.IsAvailable;
 
     /// <summary>Text the user types into the app's key field; cleared after saving.</summary>
     public string ApiKeyInput { get => _apiKeyInput; set => SetProperty(ref _apiKeyInput, value); }
@@ -623,7 +852,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var markers = new List<GeoMarker>(_remoteGeo.Count + 1);
 
         if (_selfGeo is { } self)
-            markers.Add(new GeoMarker(self.Latitude, self.Longitude, IsLocal: true, "Mine", self.City, self.Country));
+        {
+            var publicIp = string.IsNullOrWhiteSpace(self.Address) ? "Mine" : self.Address;
+            var local = _localNetwork is { } network && !string.IsNullOrWhiteSpace(network.LocalAddress)
+                ? $"LAN {network.LocalAddress}"
+                : null;
+
+            markers.Add(new GeoMarker(
+                self.Latitude,
+                self.Longitude,
+                IsLocal: true,
+                publicIp,
+                self.City,
+                self.Country,
+                local));
+        }
 
         foreach (var (address, point) in _remoteGeo.Take(300))
             markers.Add(new GeoMarker(point.Latitude, point.Longitude, IsLocal: false, address, point.City, point.Country));
@@ -1142,6 +1385,42 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private async Task EnrichBluetoothVendorsAsync()
+    {
+        // Randomised BLE addresses have no registered prefix, so only public addresses are
+        // looked up; the scanner already labels those as "Randomized address".
+        var targets = BluetoothDevices
+            .Where(row => row.Vendor == "Unknown vendor")
+            .GroupBy(row => MacAddress.Prefix(row.Address))
+            .Select(group => group.First())
+            .Take(16)
+            .ToList();
+
+        foreach (var target in targets)
+        {
+            var vendor = await _macVendors.LookupAsync(target.Address).ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(vendor))
+                continue;
+
+            var prefix = MacAddress.Prefix(target.Address);
+            for (var i = 0; i < BluetoothDevices.Count; i++)
+            {
+                var row = BluetoothDevices[i];
+                if (row.Vendor != "Unknown vendor" || MacAddress.Prefix(row.Address) != prefix)
+                    continue;
+
+                BluetoothDevices[i] = row with
+                {
+                    Vendor = vendor,
+                    Tooltip = row.Tooltip.Replace(
+                        "Vendor Unknown vendor",
+                        $"Vendor {vendor}",
+                        StringComparison.Ordinal)
+                };
+            }
+        }
+    }
+
     private async Task LoadLocalNetworkAsync()
     {
         try
@@ -1158,6 +1437,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(LocalHostText));
             OnPropertyChanged(nameof(LocalHostDetail));
             OnPropertyChanged(nameof(LocalDnsText));
+            RebuildMarkers();
+
+            // The router is the most useful first target; a fresh field starts there.
+            if (string.IsNullOrWhiteSpace(PortScanHost))
+            {
+                PortScanHost = info.Gateway is { Length: > 0 } gateway && gateway != "—"
+                    ? gateway
+                    : info.LocalAddress;
+            }
         }
         catch (Exception)
         {
@@ -1220,6 +1508,594 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         device.IsActive,
         $"{device.KindText} · {device.System}\nIP {device.Address}\nMAC {(string.IsNullOrEmpty(device.Mac) ? "unknown" : device.Mac)}\nVendor {device.VendorText}\nOpen ports: {device.PortsText}\n{(device.IsActive ? $"Responding · {device.LatencyText}" : "Not responding (MAC known)")}");
 
+    private void UsePortPreset(object? parameter)
+    {
+        if (parameter is string preset && preset.Length > 0)
+            PortScanSpec = preset;
+    }
+
+    private void ScanDevicePorts(object? parameter)
+    {
+        if (parameter is not string address || address.Length == 0)
+            return;
+
+        if (IsPortScanning)
+        {
+            PortScanStatusText = "A scan is still running. Stop it before choosing another target.";
+            PortScanRequested?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        PortScanHost = address;
+        PortScanTargetText = address;
+        PortScanStatusText = $"Ready to scan {address}. Choose the ports and run the scan.";
+        PortScanRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void CancelPortScan()
+    {
+        if (!IsPortScanning)
+            return;
+
+        _portScanCts?.Cancel();
+        PortScanStatusText = "Cancelling…";
+    }
+
+    private async Task RunPortScanAsync()
+    {
+        if (IsPortScanning)
+            return;
+
+        var host = PortScanHost.Trim();
+        if (host.Length == 0)
+        {
+            PortScanStatusText = "Enter a host name or IP address to scan.";
+            return;
+        }
+
+        if (!PortSpec.TryParse(PortScanSpec, out var ports, out var error))
+        {
+            PortScanStatusText = error;
+            return;
+        }
+
+        PortScanResults.Clear();
+        OnPropertyChanged(nameof(HasPortScanResults));
+        OnPropertyChanged(nameof(ShowPortScanEmpty));
+        PortScanSummaryText = string.Empty;
+        PortScanTargetText = host;
+        PortScanStatusText = $"Resolving {host}…";
+        PortScanEmptyTitle = "Scanning…";
+        PortScanEmptyText = $"Probing {ports.Count} TCP ports on {host}.";
+        IsPortScanning = true;
+
+        _portScanCts = new CancellationTokenSource();
+
+        try
+        {
+            var progress = new Progress<PortScanProgress>(report =>
+                PortScanStatusText =
+                    $"Probing {report.Total} ports · {report.Completed}/{report.Total} · {report.Open} open");
+
+            var result = await Task.Run(
+                    () => _portScanner.ScanAsync(host, ports, progress, _portScanCts.Token))
+                .ConfigureAwait(true);
+
+            PortScanTargetText = result.Address == host ? host : $"{host} · {result.Address}";
+
+            foreach (var port in result.OpenPorts)
+                PortScanResults.Add(ToPortScanRow(port));
+
+            PortScanSummaryText =
+                $"{result.OpenPorts.Count} open · {result.Closed} closed · {result.Filtered} filtered";
+            PortScanStatusText =
+                $"Last scan {DateTime.Now:HH:mm:ss} · {result.Duration.TotalSeconds:0.0} s · {result.Scanned} TCP ports";
+            PortScanEmptyTitle = "No open ports";
+            PortScanEmptyText = result.Scanned == 1
+                ? $"The port answered as closed or filtered on {result.Address}."
+                : $"All {result.Scanned} ports answered as closed or filtered on {result.Address}.";
+        }
+        catch (OperationCanceledException)
+        {
+            PortScanStatusText = "Scan cancelled.";
+            PortScanEmptyTitle = "Scan cancelled";
+            PortScanEmptyText = "No partial results were kept.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            PortScanStatusText = ex.Message;
+            PortScanEmptyTitle = "Could not scan";
+            PortScanEmptyText = ex.Message;
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            PortScanStatusText = $"Scan failed: {ex.Message}";
+            PortScanEmptyTitle = "Scan failed";
+            PortScanEmptyText = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            PortScanStatusText = $"Scan failed: {ex.Message}";
+            PortScanEmptyTitle = "Scan failed";
+            PortScanEmptyText = ex.Message;
+        }
+        finally
+        {
+            _portScanCts?.Dispose();
+            _portScanCts = null;
+            IsPortScanning = false;
+            OnPropertyChanged(nameof(HasPortScanResults));
+            OnPropertyChanged(nameof(ShowPortScanEmpty));
+        }
+    }
+
+    private static PortScanRow ToPortScanRow(OpenPort port) => new(
+        port.Port.ToString(CultureInfo.InvariantCulture),
+        port.Service,
+        "Open",
+        PortScanRow.OpenBrush,
+        $"{port.LatencyMs} ms",
+        $"Port {port.Port} · {port.Service}\nTCP connect accepted in {port.LatencyMs} ms");
+
+    private async Task ScanWifiAsync()
+    {
+        if (IsWifiScanning)
+            return;
+
+        WifiNetworks.Clear();
+        OnPropertyChanged(nameof(HasWifiResults));
+        OnPropertyChanged(nameof(ShowWifiEmpty));
+        WifiSummaryText = string.Empty;
+        WifiStatusText = "Scanning for Wi-Fi networks…";
+        WifiEmptyTitle = "Scanning…";
+        WifiEmptyText = "Reading access points from the wireless adapter.";
+        IsWifiScanning = true;
+
+        try
+        {
+            var result = await Task.Run(() => _wifiScanner.ScanAsync()).ConfigureAwait(true);
+
+            foreach (var network in result.Networks)
+                WifiNetworks.Add(ToWifiRow(network));
+
+            var connected = result.Networks.Count(network => network.IsConnected);
+            var fiveGhz = result.Networks.Count(network => network.Band == "5 GHz");
+            var sixGhz = result.Networks.Count(network => network.Band == "6 GHz");
+
+            WifiInterfaceText = result.ConnectedSsid.Length > 0
+                ? $"{result.InterfaceName} · {result.State} · {result.ConnectedSsid}"
+                : $"{result.InterfaceName} · {result.State}";
+
+            WifiSummaryText = result.Networks.Count == 0
+                ? string.Empty
+                : $"{result.Networks.Count} BSSIDs · {connected} connected · {fiveGhz + sixGhz} on 5/6 GHz";
+
+            WifiStatusText = result.Note
+                ?? $"Last scan {DateTime.Now:HH:mm:ss} · {result.Duration.TotalSeconds:0.0} s";
+            WifiEmptyTitle = "No Wi-Fi networks";
+            WifiEmptyText = result.Note ?? "No wireless networks are currently visible.";
+        }
+        catch (Exception ex) when (ex is TimeoutException or InvalidOperationException)
+        {
+            WifiStatusText = ex.Message;
+            WifiEmptyTitle = "Wi-Fi scan failed";
+            WifiEmptyText = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            WifiStatusText = $"Wi-Fi scan failed: {ex.Message}";
+            WifiEmptyTitle = "Wi-Fi scan failed";
+            WifiEmptyText = ex.Message;
+        }
+        finally
+        {
+            IsWifiScanning = false;
+            OnPropertyChanged(nameof(HasWifiResults));
+            OnPropertyChanged(nameof(ShowWifiEmpty));
+        }
+    }
+
+    private static WifiRow ToWifiRow(WifiNetwork network) => new(
+        network.Ssid,
+        network.Bssid,
+        network.SignalPercent,
+        $"{network.SignalPercent}%",
+        WifiRow.SignalBrushFor(network.SignalPercent),
+        network.Channel > 0 ? $"{network.Channel} · {network.Band}" : "—",
+        network.SecurityText,
+        network.RadioType.Length > 0 ? network.RadioType : "—",
+        network.IsConnected ? "Connected" : "Visible",
+        network.IsConnected ? WifiRow.ConnectedBrush : WifiRow.VisibleBrush,
+        $"{network.Ssid}\nBSSID {network.Bssid}\nSignal {network.SignalPercent}% · channel {network.Channel} ({network.Band})\n{network.SecurityText} · {network.RadioType}\n{(network.IsConnected ? "Connected to this network" : "Visible access point")}");
+
+    private void CancelBluetoothScan()
+    {
+        if (!IsBluetoothScanning)
+            return;
+
+        _bluetoothCts?.Cancel();
+        BluetoothStatusText = "Stopping the Bluetooth listener…";
+    }
+
+    private async Task ScanBluetoothAsync()
+    {
+        if (IsBluetoothScanning)
+            return;
+
+        BluetoothDevices.Clear();
+        OnPropertyChanged(nameof(HasBluetoothResults));
+        OnPropertyChanged(nameof(ShowBluetoothEmpty));
+        BluetoothSummaryText = string.Empty;
+        BluetoothStatusText = "Listening for Bluetooth LE advertisements…";
+        BluetoothEmptyTitle = "Listening…";
+        BluetoothEmptyText = "Keep the target device awake and advertising. Classic-only devices will not appear.";
+        IsBluetoothScanning = true;
+        _bluetoothCts = new CancellationTokenSource();
+
+        try
+        {
+            var progress = new Progress<BluetoothScanProgress>(report =>
+                BluetoothStatusText =
+                    $"Listening · {report.Elapsed.TotalSeconds:0}s / {report.Duration.TotalSeconds:0}s · {report.Devices} devices");
+
+            var result = await Task.Run(
+                    () => _bluetoothScanner.ScanAsync(
+                        BluetoothScanner.DefaultDuration,
+                        progress,
+                        _bluetoothCts.Token))
+                .ConfigureAwait(true);
+
+            foreach (var device in result.Devices)
+                BluetoothDevices.Add(ToBluetoothRow(device));
+
+            BluetoothSummaryText = result.Devices.Count == 0
+                ? string.Empty
+                : $"{result.Devices.Count} devices · {result.Devices.Count(device => device.Connectable)} connectable";
+
+            BluetoothStatusText = result.Note
+                ?? $"Last scan {DateTime.Now:HH:mm:ss} · {result.Duration.TotalSeconds:0.0} s";
+            BluetoothEmptyTitle = "No Bluetooth devices";
+            BluetoothEmptyText = result.Note
+                ?? "No Bluetooth LE advertisements were seen. Classic-only devices do not appear here.";
+            _ = EnrichBluetoothVendorsAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            BluetoothStatusText = "Bluetooth scan cancelled.";
+            BluetoothEmptyTitle = "Scan cancelled";
+            BluetoothEmptyText = "The listener stopped before any results were kept.";
+        }
+        catch (Exception ex)
+        {
+            BluetoothStatusText = $"Bluetooth scan failed: {ex.Message}";
+            BluetoothEmptyTitle = "Bluetooth scan failed";
+            BluetoothEmptyText = ex.Message;
+        }
+        finally
+        {
+            _bluetoothCts?.Dispose();
+            _bluetoothCts = null;
+            IsBluetoothScanning = false;
+            OnPropertyChanged(nameof(HasBluetoothResults));
+            OnPropertyChanged(nameof(ShowBluetoothEmpty));
+        }
+    }
+
+    private static BluetoothRow ToBluetoothRow(BleDevice device) => new(
+        device.Name,
+        device.Vendor,
+        device.DeviceType,
+        device.Address,
+        $"{device.Rssi} dBm",
+        BluetoothRow.SignalBrushFor(device.Rssi),
+        device.Connectable ? "Yes" : "No",
+        device.Services.Count == 0
+            ? "—"
+            : device.Services.Count <= 2
+                ? string.Join(", ", device.Services)
+                : $"{string.Join(", ", device.Services.Take(2))} +{device.Services.Count - 2}",
+        $"{device.Name}\nVendor {device.Vendor}\nType {device.DeviceType}\nAddress {device.Address} ({device.AddressType})\nSignal {device.Rssi} dBm\nAdvertisement {device.AdvertisementType}\n{(device.Connectable ? "Connectable" : "Not connectable")}\nServices: {(device.Services.Count == 0 ? "none advertised" : string.Join(", ", device.Services))}\nLast seen {device.LastSeen:HH:mm:ss}");
+
+    private async Task FindLocationAsync()
+    {
+        if (IsLocating)
+            return;
+
+        IsLocating = true;
+        _locationInsightsCts?.Cancel();
+        _locationInsightsCts?.Dispose();
+        _locationInsightsCts = null;
+        NearbyPlaces.Clear();
+        NearbyMapPlaces = [];
+        LocationNearbySummaryText = "Waiting for a location fix…";
+        LocationInsightsStatusText = string.Empty;
+        LocationStatusText = "Asking Windows for a location fix…";
+        LocationNoteText = "Windows location is tried first. IP location is city-level and needs internet access.";
+
+        try
+        {
+            var result = await _locationScanner.TryGetAsync(TimeSpan.FromSeconds(6)).ConfigureAwait(true);
+
+            if (result.Fix is { } fix)
+            {
+                ApplyLocation(fix, _selfGeo);
+                LocationStatusText = "Windows location fix acquired.";
+                LocationNoteText = result.Detail ?? $"Source: {fix.Source}.";
+                StartLocationInsights(fix.Latitude, fix.Longitude, approximate: false);
+                return;
+            }
+
+            var point = _selfGeo ?? await _geo.LocateSelfAsync().ConfigureAwait(true);
+            if (point is { } geo)
+            {
+                if (_selfGeo is null)
+                {
+                    _selfGeo = geo;
+                    OnPropertyChanged(nameof(LocalPublicIpText));
+                    OnPropertyChanged(nameof(LocalIspText));
+                    RebuildMarkers();
+                }
+
+                ApplyIpLocation(geo);
+                LocationStatusText = "Windows location unavailable — showing approximate IP location.";
+                LocationNoteText = result.Detail is { Length: > 0 }
+                    ? $"{result.Status} {result.Detail}"
+                    : result.Status;
+                StartLocationInsights(geo.Latitude, geo.Longitude, approximate: true);
+                return;
+            }
+
+            ClearLocation();
+            LocationStatusText = "No location fix was available.";
+            LocationNoteText = result.Detail is { Length: > 0 } ? $"{result.Status} {result.Detail}" : result.Status;
+        }
+        catch (Exception ex)
+        {
+            ClearLocation();
+            LocationStatusText = $"Location lookup failed: {ex.Message}";
+            LocationNoteText = "Check Windows location permissions and internet access, then try again.";
+        }
+        finally
+        {
+            IsLocating = false;
+        }
+    }
+
+    private void ApplyLocation(LocationFix fix, GeoPoint? point)
+    {
+        LocationCoordinatesText = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{fix.Latitude:0.00000}, {fix.Longitude:0.00000}");
+        LocationLatitude = fix.Latitude;
+        LocationLongitude = fix.Longitude;
+        LocationAccuracyText = fix.AccuracyMeters is { } accuracy ? $"±{accuracy:0} m" : "—";
+        LocationAltitudeText = fix.AltitudeMeters is { } altitude
+            ? fix.AltitudeAccuracyMeters is { } altitudeAccuracy
+                ? $"{altitude:0} m ±{altitudeAccuracy:0} m"
+                : $"{altitude:0} m"
+            : "—";
+        LocationSpeedText = fix.SpeedMetersPerSecond is { } speed
+            ? $"{speed:0.0} m/s · {speed * 3.6:0.0} km/h"
+            : "—";
+        LocationHeadingText = fix.HeadingDegrees is { } heading
+            ? $"{heading:0}° {Compass(heading)}"
+            : "—";
+        LocationSourceText = fix.Source;
+        LocationCityText = point is { } place && place.LocationText.Length > 0
+            ? place.LocationText
+            : "—";
+        LocationNetworkText = point is { } network && network.NetworkText.Length > 0
+            ? network.NetworkText
+            : "—";
+        LocationUpdatedText = fix.Timestamp.ToLocalTime().ToString("HH:mm:ss");
+        IsApproximateLocation = false;
+        HasLocationFix = true;
+        HeadingDegrees = fix.HeadingDegrees ?? double.NaN;
+        SpeedMetersPerSecond = fix.SpeedMetersPerSecond ?? double.NaN;
+        RefreshSavedPlaceDistances();
+        UpdateGeofenceStatus(fix.Latitude, fix.Longitude);
+
+        LocationMapMarkers =
+        [
+            new GeoMarker(
+                fix.Latitude,
+                fix.Longitude,
+                IsLocal: true,
+                fix.Source,
+                point?.City,
+                point?.Country)
+        ];
+    }
+
+    private void ApplyIpLocation(GeoPoint point)
+    {
+        LocationCoordinatesText = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{point.Latitude:0.00000}, {point.Longitude:0.00000}");
+        LocationLatitude = point.Latitude;
+        LocationLongitude = point.Longitude;
+        LocationAccuracyText = "City-level";
+        LocationAltitudeText = "—";
+        LocationSpeedText = "—";
+        LocationHeadingText = "—";
+        LocationSourceText = "IP address (approximate)";
+        LocationCityText = point.LocationText.Length > 0 ? point.LocationText : "—";
+        LocationNetworkText = point.NetworkText.Length > 0 ? point.NetworkText : "—";
+        LocationUpdatedText = DateTimeOffset.Now.ToLocalTime().ToString("HH:mm:ss");
+        IsApproximateLocation = true;
+        HasLocationFix = true;
+        HeadingDegrees = double.NaN;
+        SpeedMetersPerSecond = double.NaN;
+
+        LocationMapMarkers =
+        [
+            new GeoMarker(
+                point.Latitude,
+                point.Longitude,
+                IsLocal: true,
+                "Approximate IP location",
+                point.City,
+                point.Country)
+        ];
+    }
+
+    private void ClearLocation()
+    {
+        HasLocationFix = false;
+        IsApproximateLocation = false;
+        LocationMapMarkers = [];
+        LocationLatitude = double.NaN;
+        LocationLongitude = double.NaN;
+        LocationCoordinatesText = "—";
+        LocationAccuracyText = "—";
+        LocationAltitudeText = "—";
+        LocationSpeedText = "—";
+        LocationHeadingText = "—";
+        LocationAddressText = "—";
+        LocationUpdatedText = "—";
+        NearbyPlaces.Clear();
+        NearbyMapPlaces = [];
+        LocationNearbySummaryText = "No nearby places loaded yet.";
+        LocationInsightsStatusText = string.Empty;
+    }
+
+    private void StartLocationInsights(double latitude, double longitude, bool approximate)
+    {
+        _locationInsightsCts?.Cancel();
+        _locationInsightsCts?.Dispose();
+        _locationInsightsCts = new CancellationTokenSource();
+        _ = LoadLocationInsightsAsync(latitude, longitude, approximate, _locationInsightsCts.Token);
+        _ = LoadLocationContextAsync(latitude, longitude, approximate, _locationInsightsCts.Token);
+    }
+
+    private async Task LoadLocationInsightsAsync(
+        double latitude,
+        double longitude,
+        bool approximate,
+        CancellationToken cancellationToken)
+    {
+        LocationAddressText = "Looking up…";
+        LocationNearbySummaryText = approximate
+            ? "Looking for places around the IP city centre…"
+            : "Looking for places within 2 km…";
+        LocationInsightsStatusText = string.Empty;
+
+        try
+        {
+            var result = await _locationInsights.LookupAsync(latitude, longitude, cancellationToken)
+                .ConfigureAwait(true);
+
+            if (cancellationToken.IsCancellationRequested)
+                return;
+
+            LocationAddressText = result.Address ?? "—";
+            LocationNearbySummaryText = result.Places.Count == 0
+                ? "No named places within 2 km."
+                : $"{result.Places.Count} places within 2 km";
+            LocationInsightsStatusText = approximate
+                ? "IP location is city-level, so these places are around the city centre, not your exact position."
+                : result.Note ?? string.Empty;
+
+            NearbyPlaces.Clear();
+            foreach (var place in result.Places)
+                NearbyPlaces.Add(ToNearbyPlaceRow(place));
+
+            NearbyMapPlaces = result.Places;
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            LocationAddressText = "—";
+            LocationNearbySummaryText = "Nearby places unavailable.";
+            LocationInsightsStatusText = ex.Message;
+            NearbyPlaces.Clear();
+            NearbyMapPlaces = [];
+        }
+    }
+
+    private static NearbyPlaceRow ToNearbyPlaceRow(NearbyPlace place) => new(
+        place.Name,
+        place.Category,
+        DistanceText(place.DistanceMeters),
+        $"{Compass(place.BearingDegrees)} · {place.BearingDegrees:0}°",
+        NearbyPlaceRow.BrushFor(place.Group),
+        place.Latitude,
+        place.Longitude,
+        $"{place.Name}\n{place.Category}\n{place.DistanceMeters:0} m away, {Compass(place.BearingDegrees)} ({place.BearingDegrees:0}°)\n{place.Latitude:0.00000}, {place.Longitude:0.00000}");
+
+    private static string DistanceText(double meters) =>
+        meters < 1000 ? $"{meters:0} m" : $"{meters / 1000:0.0} km";
+
+    private static string Compass(double degrees)
+    {
+        var directions = new[] { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+        var index = (int)Math.Round((((degrees % 360) + 360) % 360) / 45) % directions.Length;
+        return directions[index];
+    }
+
+    private async Task ScanUpnpAsync()
+    {
+        if (IsUpnpScanning)
+            return;
+
+        UpnpDevices.Clear();
+        OnPropertyChanged(nameof(HasUpnpResults));
+        OnPropertyChanged(nameof(ShowUpnpEmpty));
+        UpnpSummaryText = string.Empty;
+        UpnpStatusText = "Searching for UPnP devices…";
+        UpnpEmptyTitle = "Scanning…";
+        UpnpEmptyText = "Sending an SSDP discovery request and reading device descriptions.";
+        IsUpnpScanning = true;
+
+        try
+        {
+            var progress = new Progress<UpnpScanProgress>(report =>
+                UpnpStatusText = $"Discovering · {report.Elapsed.TotalSeconds:0.0}s · {report.Found} replied");
+
+            var result = await Task.Run(
+                    () => _upnpScanner.ScanAsync(
+                        UpnpScanner.DefaultDuration,
+                        progress,
+                        CancellationToken.None))
+                .ConfigureAwait(true);
+
+            foreach (var device in result.Devices)
+                UpnpDevices.Add(ToUpnpRow(device));
+
+            UpnpSummaryText = result.Devices.Count == 0
+                ? string.Empty
+                : $"{result.Devices.Count} devices · {result.Devices.Select(device => device.DeviceType).Distinct(StringComparer.OrdinalIgnoreCase).Count()} types";
+
+            UpnpStatusText = result.Note
+                ?? $"Last scan {DateTime.Now:HH:mm:ss} · {result.Duration.TotalSeconds:0.0} s";
+            UpnpEmptyTitle = "No UPnP devices";
+            UpnpEmptyText = result.Note
+                ?? "No UPnP devices answered. Multicast may be blocked on this network.";
+        }
+        catch (Exception ex)
+        {
+            UpnpStatusText = $"UPnP scan failed: {ex.Message}";
+            UpnpEmptyTitle = "UPnP scan failed";
+            UpnpEmptyText = ex.Message;
+        }
+        finally
+        {
+            IsUpnpScanning = false;
+            OnPropertyChanged(nameof(HasUpnpResults));
+            OnPropertyChanged(nameof(ShowUpnpEmpty));
+        }
+    }
+
+    private static UpnpRow ToUpnpRow(UpnpDevice device) => new(
+        device.Name,
+        device.DeviceType,
+        device.Manufacturer.Length > 0 ? device.Manufacturer : "—",
+        device.Model.Length > 0 ? device.Model : "—",
+        device.Address,
+        $"{device.Name}\nType {device.DeviceType}\nManufacturer {(device.Manufacturer.Length > 0 ? device.Manufacturer : "unknown")}\nModel {(device.Model.Length > 0 ? device.Model : "unknown")}\nAddress {device.Address}\n{device.Server}\n{device.Location}");
+
     /// <summary>Scores the address of every browser's active tab and refreshes the threat lists.</summary>
     private void AnalyzeBrowserUrls(IReadOnlyDictionary<string, BrowserTabInfo> tabs)
     {
@@ -1233,6 +2109,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var assessment = UrlAnalyzer.Assess(info.Address);
             if (string.IsNullOrEmpty(assessment.Host))
                 continue;
+
+            TrackBlockedAttempt(process, assessment.Url, assessment.Host, now);
 
             var key = process + "|" + assessment.Url;
             if (!_urlTracks.TryGetValue(key, out var track))
@@ -1290,7 +2168,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void BuildThreatRows()
     {
         var findings = new List<UrlFindingRow>(_urlTracks.Count);
-        var alerts = new List<UrlAlertRow>();
         var danger = 0;
         var suspicious = 0;
         var watch = 0;
@@ -1305,10 +2182,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (track.Assessment is not { } assessment)
                 continue;
 
-            // The local score plus whatever reputation adds, capped at 100.
-            var score = Math.Min(100, assessment.Score + (track.Reputation?.Weight ?? 0));
+            var score = assessment.Score;
             var category = assessment.IsExempt ? UrlCategory.Safe : UrlCategories.For(score);
             var isSuspicious = category is UrlCategory.Danger or UrlCategory.Suspicious;
+            var reasons = assessment.Reasons;
 
             switch (category)
             {
@@ -1332,41 +2209,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 UrlCategories.Label(category),
                 UrlCategories.Label(category),
                 SeverityBrushes.For(category),
-                assessment.Reasons,
+                reasons,
                 track.LastSeen.ToString("HH:mm:ss", CultureInfo.CurrentCulture),
                 isSuspicious));
-
-            var alertKey = AlertKeyFor(track.Process, track.Host);
-            if (!isSuspicious
-                || _dismissedAlerts.Contains(alertKey)
-                || _allowedHosts.Contains(track.Host))
-            {
-                continue;
-            }
-
-            // Ask the reputation service once per host, in the background.
-            if (_reputation.IsAvailable && track.Reputation is null && !track.ReputationRequested && IsPublicHost(track.Host))
-            {
-                track.ReputationRequested = true;
-                _ = EnrichReputationAsync(track);
-            }
-
-            alerts.Add(new UrlAlertRow(
-                alertKey,
-                track.Host,
-                track.Url,
-                track.Process,
-                score.ToString(CultureInfo.InvariantCulture),
-                UrlCategories.Label(category),
-                SeverityBrushes.For(category),
-                assessment.Reasons,
-                $"{track.FirstSeen:HH:mm} · {track.Hits}×",
-                track.Reputation is null ? string.Empty : $"VT {track.Reputation.Malicious}/{track.Reputation.Total}",
-                track.Reputation?.Detail ?? string.Empty));
         }
 
         RowSync.Apply(UrlFindings, findings, row => row.Key);
-        RowSync.Apply(UrlAlerts, alerts, row => row.Key);
 
         AnalyzedUrlCount = findings.Count;
         SuspiciousUrlCount = findings.Count(row => row.IsSuspicious);
@@ -1375,10 +2223,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             ? "No browser page seen yet — open one and DoorNet scores it within a few seconds."
             : $"{findings.Count} addresses · {danger} danger · {suspicious} suspicious · {watch} watch · {findings.Count - danger - suspicious - watch} safe";
 
-        OnPropertyChanged(nameof(HasUrlAlerts));
         OnPropertyChanged(nameof(AlertsTabLabel));
-        OnPropertyChanged(nameof(UrlAlertsSummary));
+        OnPropertyChanged(nameof(AlertsSummary));
         OnPropertyChanged(nameof(UrlScanSummary));
+
+        RebuildAppAccessAlerts();
     }
 
     /// <summary>Samples the socket tables on a short cadence so brief transfers still appear.</summary>
@@ -1406,6 +2255,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void MergeTraffic(IReadOnlyList<ConnectionInfo> connections, bool rebuild)
     {
         var now = DateTimeOffset.Now;
+
+        TrackAppAccess(connections);
 
         foreach (var connection in connections)
         {
@@ -1436,7 +2287,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (track.Assessment is not { } assessment)
                 continue;
 
-            var score = Math.Min(100, assessment.Score + (track.Reputation?.Weight ?? 0));
+            var score = assessment.Score;
             var category = assessment.IsExempt ? UrlCategory.Safe : UrlCategories.For(score);
 
             switch (category)
@@ -1628,71 +2479,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private sealed record RecentTraffic(ConnectionInfo Connection, DateTimeOffset LastSeen);
 
-    private void DismissAlert(object? parameter)    {
-        if (parameter is not UrlAlertRow alert)
-            return;
-
-        _dismissedAlerts.Add(alert.Key);
-        RebuildThreatRows();
-    }
-
-    private void WhitelistAlert(object? parameter)
-    {
-        if (parameter is not UrlAlertRow alert)
-            return;
-
-        _allowedHosts.Add(alert.Host);
-        _dismissedAlerts.Add(alert.Key);
-        SettingsStore.WhitelistHost(alert.Host);
-        LoadWhitelistedHosts();
-        RebuildThreatRows();
-    }
-
-    private void CopyAlert(object? parameter)
-    {
-        if (parameter is not UrlAlertRow alert)
-            return;
-
-        var text = string.Join(
-            Environment.NewLine,
-            $"{alert.SeverityText} ({alert.ScoreText})  {alert.Host}",
-            $"URL: {alert.Url}",
-            $"Process: {alert.Process}",
-            $"Seen: {alert.SeenText}",
-            $"Why: {alert.Reasons}");
-
-        try
-        {
-            Clipboard.SetText(text);
-        }
-        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
-        {
-            // Clipboard was locked by another process; the user can retry.
-        }
-    }
-
-    private static string AlertKeyFor(string process, string host) => process + "|" + host;
-
-    private void LoadWhitelistedHosts()
-    {
-        WhitelistedHosts.Clear();
-        foreach (var host in _allowedHosts.OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
-            WhitelistedHosts.Add(host);
-
-        OnPropertyChanged(nameof(HasWhitelistedHosts));
-    }
-
-    private void RemoveWhitelistedHost(object? parameter)
-    {
-        if (parameter is not string host)
-            return;
-
-        _allowedHosts.Remove(host);
-        SettingsStore.RemoveWhitelistedHost(host);
-        LoadWhitelistedHosts();
-        RebuildThreatRows();
-    }
-
     /// <summary>Only real, public targets are sent to a third party.</summary>
     private static bool IsPublicHost(string host)
     {
@@ -1730,12 +2516,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _reputation.Configure(key);
         ApiKeyInput = string.Empty;
 
-        // A key arriving mid-session should score what is already on screen.
-        foreach (var track in _urlTracks.Values)
-            track.ReputationRequested = false;
-
         OnPropertyChanged(nameof(ReputationStatusText));
-        OnPropertyChanged(nameof(IsReputationAvailable));
+        NotifyApiKeyChanged();
         RebuildThreatRows();
     }
 
@@ -1746,44 +2528,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ApiKeyInput = string.Empty;
 
         OnPropertyChanged(nameof(ReputationStatusText));
-        OnPropertyChanged(nameof(IsReputationAvailable));
-    }
-
-    private async Task EnrichReputationAsync(UrlTrack track)
-    {
-        try
-        {
-            var reputation = await _reputation.LookupAsync(track.Host).ConfigureAwait(true);
-
-            if (reputation is null)
-            {
-                // Allow a later retry, and keep the UI honest when the key is rejected.
-                track.ReputationRequested = false;
-                OnPropertyChanged(nameof(ReputationStatusText));
-                return;
-            }
-
-            // Cleared only on failure: a cached hit completes synchronously, and leaving the
-            // flag set keeps the rebuild below from asking for the same host again.
-            track.Reputation = reputation;
-
-            Reputations.Insert(0, new ReputationRow(
-                reputation.Target,
-                reputation.Summary,
-                reputation.Detail,
-                DateTime.Now.ToString("HH:mm:ss", CultureInfo.CurrentCulture),
-                SeverityBrushes.For(reputation.Severity)));
-
-            while (Reputations.Count > 40)
-                Reputations.RemoveAt(Reputations.Count - 1);
-
-            OnPropertyChanged(nameof(ReputationStatusText));
-            RebuildThreatRows();
-        }
-        catch (Exception)
-        {
-            track.ReputationRequested = false;
-        }
+        NotifyApiKeyChanged();
     }
 
     /// <summary>One address as it was seen, keeping the worst verdict for the session.</summary>
@@ -1796,18 +2541,29 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         public DateTimeOffset LastSeen { get; set; }
         public int Hits { get; set; }
         public UrlAssessment? Assessment { get; set; }
-        public ThreatReputation? Reputation { get; set; }
-        public bool ReputationRequested { get; set; }
+    }
+
+    /// <summary>
+    /// Starts the chart with a full-width zero baseline instead of an empty plot that only
+    /// fills after several one-second samples.
+    /// </summary>
+    private void SeedHistory()
+    {
+        _history.Clear();
+        var now = DateTimeOffset.Now;
+        for (var i = HistoryCapacity - 1; i >= 0; i--)
+            _history.Add(new ThroughputPoint(now.AddSeconds(-i), 0, 0));
+
+        ChartPoints = _history.ToArray();
     }
 
     private void ResetSession()    {
         _sampler.Reset();
-        _history.Clear();
         _usageTotals.Clear();
         _peakDown = 0;
         _peakUp = 0;
 
-        ChartPoints = Array.Empty<ThroughputPoint>();
+        SeedHistory();
         DownValue = "0";
         DownUnit = "B/s";
         UpValue = "0";
@@ -1831,6 +2587,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         (_perAppSource as IDisposable)?.Dispose();
         _tabProbeCts.Cancel();
         _tabProbeCts.Dispose();
+        _portScanCts?.Cancel();
+        _portScanCts?.Dispose();
+        _bluetoothCts?.Cancel();
+        _bluetoothCts?.Dispose();
+        _locationInsightsCts?.Cancel();
+        _locationInsightsCts?.Dispose();
+        _aircraftCts?.Cancel();
+        _aircraftCts?.Dispose();
+        _inspectorTimer?.Stop();
+        _packetCapture.Stop();
+        _httpsProxy.Stop(removeCertificate: !_keepCertificateInstalled);
         _geo.Dispose();
         _macVendors.Dispose();
         _reputation.Dispose();

@@ -212,7 +212,18 @@ public sealed class WorldMapView : FrameworkElement
     private static (string Title, string Subtitle) Describe(GeoMarker marker)
     {
         if (marker.IsLocal)
-            return ("This machine", "Your public IP location");
+        {
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(marker.Label) && marker.Label != "Mine")
+                parts.Add($"Public IP {marker.Label}");
+            else
+                parts.Add("Your public IP location");
+
+            if (!string.IsNullOrWhiteSpace(marker.Detail))
+                parts.Add(marker.Detail);
+
+            return ("This machine", string.Join(" · ", parts));
+        }
 
         var city = marker.City;
         var country = marker.Country;

@@ -16,6 +16,7 @@ public partial class MainWindow : Window
         ViewModel = new MainViewModel();
         DataContext = ViewModel;
         ViewModel.ThemeChanged += (_, _) => ApplyTitleBarTheme();
+        ViewModel.PortScanRequested += (_, _) => ScanPortsSection.IsChecked = true;
         Closed += (_, _) => ViewModel.Dispose();
     }
 

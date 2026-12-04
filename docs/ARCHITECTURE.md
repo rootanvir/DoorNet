@@ -25,9 +25,9 @@ plan; it will change as the product does.
 
 ### v2
 - Per-application byte usage via an **elevated ETW collector** (see §3).
-- Alerts: new application talking to the internet, first contact with a remote host,
-  data-usage threshold per app/day.
-- Host resolution + reputation lookup for remote endpoints.
+- Alerts: the first-ever internet access of an application (with a VirusTotal file-hash check)
+  and browser attempts to reach a domain on the website blocklist.
+- Host resolution for remote endpoints.
 - Usage timeline (hour/day/week), export to CSV.
 - Optional Windows Firewall rule management (block/allow per app).
 
@@ -42,13 +42,33 @@ Packet capture / DPI, VPN functionality, cross-platform, kernel drivers.
 |---|---|---|---|
 | Total bytes up/down | `NetworkInterface.GetIPStatistics()` | No | Sum of IPv4+IPv6 counters on `Up`, non-loopback, non-tunnel adapters |
 | Connection list | `GetExtendedTcpTable` / `GetExtendedUdpTable` (`iphlpapi.dll`) | No | Returns owning PID per row, v4 and v6 |
+| Packet inspector | Npcap via SharpPcap + PacketDotNet | **Yes** | Flow assembly, process mapping, DNS, TLS SNI and plain HTTP headers/body; HTTPS stays encrypted |
+| HTTPS inspector | Titanium.Web.Proxy MITM proxy + user-trusted root certificate | **Yes** | Decrypts HTTPS headers/bodies for apps that honor the system proxy; restores proxy and removes cert on stop |
 | LAN scan | ICMP echo, `GetIpNetTable` neighbour cache, `SendARP`, reverse DNS + NetBIOS + mDNS, 17-port TCP probe | No | Runs on demand; the whole sweep is one background task |
+| Port scan | `TcpClient.ConnectAsync` to one host over presets, lists or ranges | No | 128 probes in flight, 800 ms timeout; open ports listed, closed/filtered counted |
+| Wi-Fi scan | `netsh wlan show networks mode=bssid` + `wlan show interfaces` | No | One row per BSSID; connected network marked; WLAN AutoConfig must be running |
+| Bluetooth LE scan | WinRT `BluetoothLEAdvertisementWatcher` | No | 8 s active window; vendor from OUI + SIG company ID; type from GATT appearance, services and name |
+| Location | WinRT `Geolocator`, then `ip-api.com` self lookup | Location permission | Latitude/longitude, accuracy, altitude, speed, heading, source and timestamp; IP fallback is city-level |
+| Weather / forecast | Open-Meteo forecast API | internet | Current conditions + 3-day high/low, cached 10 minutes |
+| Air quality | Open-Meteo air-quality API | internet | US AQI, PM2.5, PM10 and ozone, cached 10 minutes |
+| Elevation / timezone | Open-Meteo elevation + forecast timezone fields | internet | Metres, IANA timezone and UTC offset |
+| Sun / moon | Local NOAA sunrise/sunset + local phase calculation | none | Day length and moon phase computed locally |
+| Nearby aircraft | adsb.lol point API, OpenSky Network fallback | internet | 150 nm radius, callsign/type/category/altitude/speed/heading/squawk |
+| Address lookup | Nominatim reverse geocoding (`nominatim.openstreetmap.org`) | internet | One request per fix, cached 10 minutes |
+| Nearby places | Photon reverse search with OSM tag filters (`photon.komoot.io`), Overpass fallback | internet | 2 km radius, one request per fix, max 40 named places |
+| Nearby map | OpenStreetMap raster tiles in WebView2 | internet | Tiles requested only while the GPS or aircraft panel is open |
+| Saved places / geofence | Local JSON (`%LocalAppData%\DoorNet\location.json`) | none | Places and geofence state persist; no coordinates leave the machine for storage |
+| UPnP discovery | SSDP `M-SEARCH` to 239.255.255.250:1900 + device description XML | No | Root devices only, 4 s window, description fetch capped at 32 and 3 s per host |
 | MAC vendor fallback | `api.macvendors.com` for prefixes missing from the offline table | internet | Six hex digits only, 1 request / 1.2 s, cached 90 days; randomised MACs skipped |
 | Local network card | `NetworkInterface` + `netsh wlan show interfaces` + ip-api (ISP, ASN, public IP) | No | Wi-Fi SSID/signal, router, DNS, hostname and OS build |
 | PID → process | `Process.GetProcessById` | No | `MainModule.FileName` can throw for protected processes; degrade to name |
 | **Per-app bytes** | **ETW** `Microsoft-Windows-Kernel-Network` | **Yes** | Real-time session, per-event PID + byte count. This is what GlassWire does |
 | Interface metadata | `NetworkInterface`, `NetworkInterfaceType` | No | Friendly adapter name, link speed, status |
 | Internet blocking | `HNetCfg.FwPolicy2` COM (Windows Defender Firewall rules) | **Yes** | Inbound + outbound block rules per executable, grouped `DoorNet` |
+| App access alerts | Socket table (GetExtendedTcpTable) filtered to public, non-loopback remotes | No | One alert per executable ever; seen executables and the Allow list persist in settings; Windows plumbing skipped |
+| VirusTotal app check | www.virustotal.com/api/v3 file reports by SHA-256, opt-in key | internet | Runs only for a newly seen app; verdict shown on the alert; cached 24 h, >=16 s between calls |
+| Blocked-site attempts | Browser address bar probe + the active hosts-file blocklist | No | One event per host; matched against the website blocker domains and subdomains |
+| Website blocker | StevenBlack/hosts category lists (ads/malware, adult, gambling, fake news, social) merged into the Windows hosts file | **Yes** | Selected categories are unioned into one marked section, cached per category and applied without re-downloading, user allow list subtracted before writing, atomic write with retries and an in-place fallback, DNS flushed only when the file changed, reversible; DoH/VPN can bypass |
 
 Important: Windows exposes **no unprivileged per-process byte counters**. A given design
 must choose between "no admin, aggregate only" and "admin, per-app". DoorNet's answer is
@@ -119,8 +139,8 @@ rule present, and allowing it removed the rule and restored connectivity.
 DoorNet.slnx
 src/
   DoorNet.Core/        net10.0          models, interfaces, sampling math, formatting, firewall contracts
-  DoorNet.Capture/     net10.0-windows  Windows API, ETW and firewall implementations of Core interfaces
-  DoorNet.App/         net10.0-windows  WPF shell (views, view-models, custom chart, palettes)
+  DoorNet.Capture/     net10.0-windows10.0.19041.0   Windows API, WinRT, ETW and firewall implementations of Core interfaces
+  DoorNet.App/         net10.0-windows10.0.19041.0   WPF shell (views, view-models, custom chart, palettes, WebView2 map)
 docs/ARCHITECTURE.md
 ```
 
@@ -155,10 +175,36 @@ branding are not reused).
 - Header: product mark on the left, firewall master switch and theme toggle pinned right so
   they survive tab switches.
 - Header tabs: icon + label pills for **Monitor** (the live dashboard), **Scanner**
-  (local network discovery) and **Actions** (one-click controls and automations).
-- Scanner tab: section pills (**Devices**, **Port scan**) switch between scanner types. Devices
-  carries the scan action, progress and a table of type, name, IP, MAC, system, vendor, open ports,
-  latency and active/idle state.
+  (LAN, port, Wi-Fi, Bluetooth, location, aircraft, saved places and UPnP discovery), **Traffic**,
+  **Alerts**, **Rules** (website blocker) and **Settings**.
+- Scanner tab: a status row shows Wi-Fi, Bluetooth and GPS on/off state; section pills  (**Devices**, **Port scan**, **Wi-Fi**, **Bluetooth**, **GPS**, **Aircraft**, **Saved**,
+  **UPnP**) switch between scanner types. Devices carries the scan action, progress and a table
+  of type, name, IP, MAC, system, vendor, open ports, latency and active/idle state. Port scan
+  targets one host, accepts presets, lists and ranges, probes TCP ports with bounded parallelism,
+  and lists open ports with their service names while counting closed and filtered ones.
+  Wi-Fi lists visible BSSIDs with signal, channel, security and connected state. Bluetooth
+  listens for BLE advertisements and lists name, vendor, device type, address, RSSI, type and
+  connectability. GPS shows every field the Windows/Geolocator fix provides (accuracy, altitude,
+  speed, heading, source, timestamp), a compass and speed dial, reverse-geocoded address,
+  Open-Meteo weather/air/elevation/timezone, locally calculated sun/moon, action buttons, and
+  two maps: a world preview and a larger OpenStreetMap view of nearby places within 2 km.
+  Aircraft scans free ADS-B data and plots nearby planes/helicopters on a map. Saved manages
+  favourite places and the persisted geofence with entry/exit alert events. UPnP sends an SSDP
+  search and reads each device description for name, vendor, model and type.
+- Traffic tab: **Sockets** keeps the socket/URL view; **Inspector** is an Npcap flow view
+  with per-flow process mapping, DNS/TLS SNI, plain HTTP headers/bodies, request/received
+  previews, decoded form fields, filters and a detail pane. While the HTTPS proxy is active the
+  proxy's duplicate loopback/outbound packet legs are hidden, leaving one rich proxy row. **Start HTTPS capture** adds a Titanium-based MITM proxy with a user-trusted root
+  certificate and system proxy, and writes `security.enterprise_roots.enabled` into each detected
+  Firefox-family profile's `user.js` (Firefox, LibreWolf, Waterfox, Zen, Floorp, Mullvad Browser)
+  so they accept the interception certificate. It decrypts HTTPS bodies where possible, then
+  restores the proxy and removes the certificate on stop. The Settings tab exposes the same
+  certificate directly: install, remove, configure browsers, open certmgr, and an optional
+  keep-after-stop mode. It also reports administrator, Npcap, proxy and certificate readiness.
+- Rules tab: the **Website blocker** only, with per-category checkboxes (ads/malware, adult,
+  gambling, fake news, social) that writes the selected StevenBlack lists into the Windows hosts
+  file. Detection weights still score pages in the Traffic tab; the optional VirusTotal key is
+  used for the first-access app check in Alerts. Neither is a separate Rules section.
 - Status row: download, upload and session-total tiles. Large tabular numerals.
 - Map card: title row with an inline live/paused pill next to the legend, then the world map.
 - Main chart: 90 s dual-series area chart, auto-scaled, drawn natively (no chart library).

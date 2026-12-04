@@ -151,6 +151,12 @@ public sealed class VirusTotalClient : IThreatReputationSource, IDisposable
             return (ReputationTargetKind.IpAddress, $"ip_addresses/{value}", value);
         }
 
+        if (value.Length is 32 or 40 or 64 && value.All(Uri.IsHexDigit))
+        {
+            var hash = value.ToLowerInvariant();
+            return (ReputationTargetKind.File, $"files/{hash}", hash);
+        }
+
         return (ReputationTargetKind.Domain, $"domains/{value}", value);
     }
 

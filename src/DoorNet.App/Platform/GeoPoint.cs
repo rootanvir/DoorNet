@@ -28,4 +28,5 @@ public readonly record struct GeoMarker(
     bool IsLocal,
     string Label,
     string? City = null,
-    string? Country = null);
+    string? Country = null,
+    string? Detail = null);

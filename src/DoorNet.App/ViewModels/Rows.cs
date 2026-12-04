@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using DoorNet.Capture;
 using DoorNet.Core.Scanning;
 
 namespace DoorNet.App.ViewModels;
@@ -36,6 +37,195 @@ public sealed record ScannerRow(
         DeviceKind.InternetOfThings => "\uE945",
         _ => "\uE897"
     };
+
+    private static Brush Frozen(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+}
+
+/// <summary>One open TCP port in the port-scan results table.</summary>
+public sealed record PortScanRow(
+    string Port,
+    string Service,
+    string StateText,
+    Brush StateBrush,
+    string Latency,
+    string Tooltip)
+{
+    public static readonly Brush OpenBrush = Frozen("#35E08E");
+
+    private static Brush Frozen(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+}
+
+/// <summary>One BSSID in the Wi-Fi scanner table.</summary>
+public sealed record WifiRow(
+    string Ssid,
+    string Bssid,
+    int SignalPercent,
+    string Signal,
+    Brush SignalBrush,
+    string Channel,
+    string Security,
+    string Radio,
+    string StateText,
+    Brush StateBrush,
+    string Tooltip)
+{
+    public static readonly Brush ConnectedBrush = Frozen("#35E08E");
+    public static readonly Brush VisibleBrush = Frozen("#5B8FB9");
+    private static readonly Brush MediumBrush = Frozen("#F5B95C");
+    private static readonly Brush WeakBrush = Frozen("#F27983");
+
+    public static Brush SignalBrushFor(int percent) =>
+        percent >= 70 ? ConnectedBrush : percent >= 40 ? MediumBrush : WeakBrush;
+
+    private static Brush Frozen(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+}
+
+/// <summary>One Bluetooth LE advertiser in the Bluetooth table.</summary>
+public sealed record BluetoothRow(
+    string Name,
+    string Vendor,
+    string Type,
+    string Address,
+    string Signal,
+    Brush SignalBrush,
+    string Connectable,
+    string Services,
+    string Tooltip)
+{
+    private static readonly Brush StrongBrush = Frozen("#35E08E");
+    private static readonly Brush MediumBrush = Frozen("#F5B95C");
+    private static readonly Brush WeakBrush = Frozen("#F27983");
+
+    public static Brush SignalBrushFor(short rssi) =>
+        rssi >= -60 ? StrongBrush : rssi >= -80 ? MediumBrush : WeakBrush;
+
+    private static Brush Frozen(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+}
+
+/// <summary>One device in the UPnP discovery table.</summary>
+public sealed record UpnpRow(
+    string Name,
+    string Type,
+    string Vendor,
+    string Model,
+    string Address,
+    string Tooltip);
+
+/// <summary>One OpenStreetMap place near the current location.</summary>
+public sealed record NearbyPlaceRow(
+    string Name,
+    string Category,
+    string Distance,
+    string Direction,
+    Brush GroupBrush,
+    double Latitude,
+    double Longitude,
+    string Tooltip)
+{
+    private static readonly Brush FoodBrush = Frozen("#F5B95C");
+    private static readonly Brush ShoppingBrush = Frozen("#4C9BFF");
+    private static readonly Brush HealthBrush = Frozen("#F27983");
+    private static readonly Brush TransportBrush = Frozen("#35E08E");
+    private static readonly Brush LeisureBrush = Frozen("#2DD4BF");
+    private static readonly Brush ServicesBrush = Frozen("#A78BFA");
+    private static readonly Brush TravelBrush = Frozen("#E879C7");
+    private static readonly Brush OtherBrush = Frozen("#5A6C7E");
+
+    public static Brush BrushFor(string group) => group switch
+    {
+        "Food" => FoodBrush,
+        "Shopping" => ShoppingBrush,
+        "Health" => HealthBrush,
+        "Transport" => TransportBrush,
+        "Leisure" => LeisureBrush,
+        "Services" => ServicesBrush,
+        "Travel" => TravelBrush,
+        _ => OtherBrush
+    };
+
+    private static Brush Frozen(string hex)
+    {
+        var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        brush.Freeze();
+        return brush;
+    }
+}
+
+/// <summary>A place saved from the GPS panel.</summary>
+public sealed record SavedPlaceRow(
+    string Name,
+    string Coordinates,
+    string Distance,
+    double Latitude,
+    double Longitude,
+    string Tooltip);
+
+/// <summary>One readable flow in the packet inspector.</summary>
+public sealed record PacketFlowRow(
+    string Key,
+    string Time,
+    string Process,
+    string Kind,
+    string Method,
+    string Target,
+    string Payload,
+    string ResponsePreview,
+    string Status,
+    string Size,
+    string Duration,
+    bool Encrypted,
+    string Tooltip,
+    PacketFlow Flow);
+
+/// <summary>One geofence entry/exit event.</summary>
+public sealed record GeofenceAlertRow(string Time, string Message, Brush Brush);
+
+/// <summary>One aircraft or vehicle in the ADS-B list.</summary>
+public sealed record AircraftRow(
+    string Callsign,
+    string Type,
+    string Category,
+    string Altitude,
+    string Speed,
+    string Heading,
+    string Distance,
+    string Squawk,
+    double Latitude,
+    double Longitude,
+    Brush CategoryBrush,
+    string Tooltip)
+{
+    private static readonly Brush HelicopterBrush = Frozen("#F5B95C");
+    private static readonly Brush HeavyBrush = Frozen("#F27983");
+    private static readonly Brush PlaneBrush = Frozen("#4C9BFF");
+    private static readonly Brush GroundBrush = Frozen("#5A6C7E");
+
+    public static Brush BrushFor(string category) =>
+        category.Contains("Helicopter", StringComparison.OrdinalIgnoreCase) ? HelicopterBrush
+        : category.Contains("Heavy", StringComparison.OrdinalIgnoreCase)
+          || category.Contains("Large", StringComparison.OrdinalIgnoreCase) ? HeavyBrush
+        : category.Contains("Ground", StringComparison.OrdinalIgnoreCase) ? GroundBrush
+        : PlaneBrush;
 
     private static Brush Frozen(string hex)
     {
@@ -190,22 +380,44 @@ public sealed record UrlFindingRow(
     string LastSeenText,
     bool IsSuspicious);
 
-/// <summary>One suspicious address raised to the Alerts tab.</summary>
-public sealed record UrlAlertRow(
+/// <summary>A browser navigation that matched the website blocker.</summary>
+public sealed record BlockedSiteAlertRow(
     string Key,
     string Host,
     string Url,
     string Process,
-    string ScoreText,
-    string SeverityText,
-    Brush SeverityBrush,
-    string Reasons,
     string SeenText,
-    string ReputationText,
-    string ReputationDetail);
+    string Detail,
+    DateTimeOffset SeenAt);
 
-/// <summary>One detector shown in the Rules → Detections list.</summary>
-public sealed record DetectionRuleRow(string Id, string Title, string WeightText, string Detail);
+/// <summary>An application seen reaching the internet for the first time.</summary>
+public sealed record AppAccessAlertRow(
+    string Key,
+    string App,
+    string Path,
+    string EndpointText,
+    string SeenText,
+    string VirusTotalText,
+    string VirusTotalDetail,
+    Brush VirusTotalBrush,
+    string Detail,
+    DateTimeOffset SeenAt);
+
+/// <summary>One line in the combined Alerts list: a new app or a blocked-site attempt.</summary>
+public sealed record AlertEventRow(
+    string Key,
+    string Kind,
+    string Title,
+    string Subtitle,
+    string Detail,
+    string StatusText,
+    string StatusDetail,
+    Brush StatusBrush,
+    string TimeText,
+    bool IsApp,
+    AppAccessAlertRow? App,
+    BlockedSiteAlertRow? Site,
+    DateTimeOffset SortTime);
 
 /// <summary>Colours shared by the threat rows; scores are advisory, so they stay readable.</summary>
 public static class SeverityBrushes
@@ -238,14 +450,6 @@ public static class SeverityBrushes
         return brush;
     }
 }
-
-/// <summary>One reputation lookup, shown in Rules → Reputation.</summary>
-public sealed record ReputationRow(
-    string Target,
-    string Summary,
-    string Detail,
-    string LookedUpText,
-    Brush SeverityBrush);
 
 /// <summary>One line in the Traffic tab: a socket, a scored page, or the ICMP line.</summary>
 public sealed record TrafficRow(
