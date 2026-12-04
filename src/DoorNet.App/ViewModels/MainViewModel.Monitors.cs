@@ -14,59 +14,82 @@ namespace DoorNet.App.ViewModels;
 public sealed partial class MainViewModel
 {
     private SecurityMonitors? _monitors;
-    private bool _monitorsEnabled;
     private string _monitorStatusText = "Security monitors are off.";
 
     public ObservableCollection<MonitorAlertRow> MonitorAlerts { get; } = [];
-    public RelayCommand ToggleMonitorsCommand { get; private set; } = null!;
+    public ObservableCollection<MonitorFeatureRow> MonitorFeatures { get; } = [];
 
-    public bool MonitorsEnabled => _monitorsEnabled;
-    public string MonitorToggleText => _monitorsEnabled ? "Security monitors: On" : "Security monitors: Off";
     public string MonitorStatusText { get => _monitorStatusText; private set => SetProperty(ref _monitorStatusText, value); }
+
+    private static readonly (MonitorFeature Feature, string Name, string Detail)[] MonitorCatalog =
+    [
+        (MonitorFeature.SystemFiles, "System file monitor", "Driver (.sys) and hosts-file changes"),
+        (MonitorFeature.Devices, "Device list monitor", "A new device appears in the ARP table"),
+        (MonitorFeature.Proxy, "Proxy settings monitor", "Proxy, PAC and auto-config changes"),
+        (MonitorFeature.Dns, "DNS server monitor", "Adapter DNS server changes"),
+        (MonitorFeature.Arp, "ARP spoof detection", "Gateway MAC change or duplicate MAC"),
+        (MonitorFeature.Rdp, "RDP detection", "TCP 3389 listener and connections"),
+        (MonitorFeature.Firewall, "Firewall rule monitor", "Windows firewall rule changes"),
+        (MonitorFeature.Wifi, "Wi-Fi evil twin", "Same SSID advertised open and secured"),
+        (MonitorFeature.SuspiciousHosts, "Suspicious host monitor", "Local URL score of 50 or more"),
+        (MonitorFeature.InternetAccess, "Internet access monitor", "Known app resumes after 10+ minutes"),
+        (MonitorFeature.WhileAway, "While you were away", "Idle for 5 minutes, then a digest")
+    ];
 
     private void InitializeMonitors()
     {
         var settings = SettingsStore.Load();
-        _monitorsEnabled = settings.SecurityMonitors;
-
-        ToggleMonitorsCommand = new RelayCommand(ToggleMonitors);
+        var flags = settings.MonitorFeatures >= 0
+            ? (MonitorFeature)settings.MonitorFeatures
+            : settings.SecurityMonitors
+                ? MonitorFeature.All
+                : MonitorFeature.None;
 
         _monitors = new SecurityMonitors(OnMonitorEvent, OnMonitorStatus)
         {
-            Enabled = _monitorsEnabled
+            EnabledFeatures = flags
         };
 
-        if (_monitorsEnabled)
-            _monitors.Start();
-        else
-            MonitorStatusText = "Security monitors are off.";
+        foreach (var (feature, name, detail) in MonitorCatalog)
+        {
+            MonitorFeatures.Add(new MonitorFeatureRow(
+                feature,
+                name,
+                detail,
+                flags.HasFlag(feature),
+                ToggleMonitorFeature));
+        }
+
+        if (settings.MonitorFeatures < 0)
+        {
+            settings.MonitorFeatures = (int)flags;
+            SettingsStore.Save(settings);
+        }
+
+        _monitors.Start();
+        MonitorStatusText = flags == MonitorFeature.None
+            ? "All security monitors are off."
+            : _monitors.StatusText;
     }
 
-    private void ToggleMonitors()
+    private void ToggleMonitorFeature(MonitorFeatureRow row)
     {
-        _monitorsEnabled = !_monitorsEnabled;
-
-        var settings = SettingsStore.Load();
-        settings.SecurityMonitors = _monitorsEnabled;
-        SettingsStore.Save(settings);
-
         if (_monitors is null)
             return;
 
-        _monitors.Enabled = _monitorsEnabled;
-        if (_monitorsEnabled)
-        {
-            _monitors.Start();
-            MonitorStatusText = _monitors.StatusText;
-        }
-        else
-        {
-            _monitors.Stop();
-            MonitorStatusText = "Security monitors are off.";
-        }
+        var flags = _monitors.EnabledFeatures;
+        flags = row.IsEnabled ? flags & ~row.Feature : flags | row.Feature;
+        _monitors.EnabledFeatures = flags;
+        row.SetEnabled(!row.IsEnabled);
 
-        OnPropertyChanged(nameof(MonitorsEnabled));
-        OnPropertyChanged(nameof(MonitorToggleText));
+        var settings = SettingsStore.Load();
+        settings.MonitorFeatures = (int)flags;
+        settings.SecurityMonitors = flags != MonitorFeature.None;
+        SettingsStore.Save(settings);
+
+        MonitorStatusText = flags == MonitorFeature.None
+            ? "All security monitors are off."
+            : _monitors.StatusText;
     }
 
     private void OnMonitorEvent(MonitorEvent monitorEvent, bool whileAway)
@@ -133,4 +156,44 @@ public sealed partial class MainViewModel
         "DEVICE" or "WHILE AWAY" => SeverityBrushes.Low,
         _ => SeverityBrushes.Medium
     };
+}
+
+/// <summary>One enable/disable row in Rules → Security monitors.</summary>
+public sealed class MonitorFeatureRow : ObservableObject
+{
+    private readonly Action<MonitorFeatureRow> _toggle;
+    private bool _isEnabled;
+
+    public MonitorFeatureRow(
+        MonitorFeature feature,
+        string name,
+        string detail,
+        bool isEnabled,
+        Action<MonitorFeatureRow> toggle)
+    {
+        Feature = feature;
+        Name = name;
+        Detail = detail;
+        _isEnabled = isEnabled;
+        _toggle = toggle;
+        ToggleCommand = new RelayCommand(() => _toggle(this));
+    }
+
+    public MonitorFeature Feature { get; }
+    public string Name { get; }
+    public string Detail { get; }
+    public RelayCommand ToggleCommand { get; }
+    public string ToggleText => IsEnabled ? "On" : "Off";
+
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        private set
+        {
+            if (SetProperty(ref _isEnabled, value))
+                OnPropertyChanged(nameof(ToggleText));
+        }
+    }
+
+    public void SetEnabled(bool value) => IsEnabled = value;
 }

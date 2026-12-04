@@ -8,6 +8,25 @@ using Microsoft.Win32;
 
 namespace DoorNet.Capture;
 
+[Flags]
+public enum MonitorFeature
+{
+    None = 0,
+    SystemFiles = 1,
+    Devices = 2,
+    Proxy = 4,
+    Dns = 8,
+    Arp = 16,
+    Rdp = 32,
+    Firewall = 64,
+    Wifi = 128,
+    SuspiciousHosts = 256,
+    InternetAccess = 512,
+    WhileAway = 1024,
+    All = SystemFiles | Devices | Proxy | Dns | Arp | Rdp | Firewall | Wifi
+          | SuspiciousHosts | InternetAccess | WhileAway
+}
+
 /// <summary>One security-monitor event. The UI merges these into the normal Alerts list.</summary>
 public sealed record MonitorEvent(
     string Key,
@@ -50,6 +69,7 @@ public sealed class SecurityMonitors : IDisposable
     private int _awayEvents;
     private DateTimeOffset _awayStarted;
     private string _statusText = "Starting…";
+    private int _enabledFeatures = (int)MonitorFeature.All;
 
     public SecurityMonitors(Action<MonitorEvent, bool> raise, Action<string>? status = null)
     {
@@ -57,7 +77,13 @@ public sealed class SecurityMonitors : IDisposable
         _status = status;
     }
 
-    public bool Enabled { get; set; } = true;
+    public MonitorFeature EnabledFeatures
+    {
+        get => (MonitorFeature)Volatile.Read(ref _enabledFeatures);
+        set => Volatile.Write(ref _enabledFeatures, (int)value);
+    }
+
+    private bool IsOn(MonitorFeature feature) => (EnabledFeatures & feature) != 0;
 
     public string StatusText
     {
@@ -100,7 +126,7 @@ public sealed class SecurityMonitors : IDisposable
     /// <summary>Called by the browser URL tracker for a local heuristic hit.</summary>
     public void ReportSuspiciousHost(string host, string process, int score, string reasons)
     {
-        if (!Enabled || string.IsNullOrWhiteSpace(host))
+        if (!IsOn(MonitorFeature.SuspiciousHosts) || string.IsNullOrWhiteSpace(host))
             return;
 
         var key = "host:" + host.ToLowerInvariant();
@@ -121,7 +147,7 @@ public sealed class SecurityMonitors : IDisposable
     /// <summary>Called when an app that had been quiet starts reaching the internet again.</summary>
     public void ReportAppOnline(string path, string name)
     {
-        if (!Enabled || string.IsNullOrWhiteSpace(path))
+        if (!IsOn(MonitorFeature.InternetAccess) || string.IsNullOrWhiteSpace(path))
             return;
 
         var key = "online:" + path.ToLowerInvariant();
@@ -141,7 +167,7 @@ public sealed class SecurityMonitors : IDisposable
 
     private void Poll()
     {
-        if (!Enabled)
+        if (EnabledFeatures == MonitorFeature.None)
             return;
 
         try
@@ -151,18 +177,22 @@ public sealed class SecurityMonitors : IDisposable
             if (proxy != _proxy)
             {
                 _proxy = proxy;
-                EmitOnce(
-                    "proxy:" + proxy,
-                    "PROXY",
-                    "Proxy settings changed",
-                    proxy.Length == 0 ? "System proxy is now off." : proxy);
+                if (IsOn(MonitorFeature.Proxy))
+                {
+                    EmitOnce(
+                        "proxy:" + proxy,
+                        "PROXY",
+                        "Proxy settings changed",
+                        proxy.Length == 0 ? "System proxy is now off." : proxy);
+                }
             }
 
             var dns = ReadDns();
             if (dns != _dns)
             {
                 _dns = dns;
-                EmitOnce("dns:" + dns, "DNS", "DNS servers changed", dns);
+                if (IsOn(MonitorFeature.Dns))
+                    EmitOnce("dns:" + dns, "DNS", "DNS servers changed", dns);
             }
 
             if (_pollCount % 6 == 0)
@@ -171,16 +201,26 @@ public sealed class SecurityMonitors : IDisposable
                 if (rules != _firewallRules)
                 {
                     _firewallRules = rules;
-                    EmitOnce("firewall:" + rules.GetHashCode(), "FIREWALL", "Firewall rules changed", rules);
+                    if (IsOn(MonitorFeature.Firewall))
+                        EmitOnce("firewall:" + rules.GetHashCode(), "FIREWALL", "Firewall rules changed", rules);
                 }
             }
 
-            CheckRdp();
-            CheckArp();
-            DrainFileEvents();
-            CheckAway();
+            if (IsOn(MonitorFeature.Rdp))
+                CheckRdp();
 
-            if (_pollCount % 12 == 0)
+            if (IsOn(MonitorFeature.Arp) || IsOn(MonitorFeature.Devices))
+                CheckArp();
+
+            if (IsOn(MonitorFeature.SystemFiles))
+                DrainFileEvents();
+
+            if (IsOn(MonitorFeature.WhileAway))
+                CheckAway();
+            else
+                _away = false;
+
+            if (IsOn(MonitorFeature.Wifi) && _pollCount % 12 == 0)
                 _ = ScanWifiAsync();
 
             var proxyState = proxy is "Off" or "Unavailable" ? proxy.ToLowerInvariant() : "set";
@@ -244,29 +284,32 @@ public sealed class SecurityMonitors : IDisposable
             return;
 
         var gateway = GatewayMac(current);
-        if (_gatewayMac.Length > 0 && gateway.Length > 0
-            && !string.Equals(_gatewayMac, gateway, StringComparison.OrdinalIgnoreCase))
+        if (IsOn(MonitorFeature.Arp))
         {
-            EmitOnce(
-                "arp:gateway:" + gateway,
-                "ARP",
-                "Gateway MAC address changed",
-                $"{_gatewayMac} → {gateway}. Possible ARP spoofing.");
-        }
-
-        foreach (var group in current.GroupBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase))
-        {
-            if (group.Count() > 1 && group.Select(pair => pair.Key).Distinct().Count() > 1)
+            if (_gatewayMac.Length > 0 && gateway.Length > 0
+                && !string.Equals(_gatewayMac, gateway, StringComparison.OrdinalIgnoreCase))
             {
                 EmitOnce(
-                    "arp:duplicate:" + group.Key,
+                    "arp:gateway:" + gateway,
                     "ARP",
-                    "Duplicate MAC on the LAN",
-                    $"{group.Key} claims {string.Join(", ", group.Select(pair => pair.Key))}.");
+                    "Gateway MAC address changed",
+                    $"{_gatewayMac} → {gateway}. Possible ARP spoofing.");
+            }
+
+            foreach (var group in current.GroupBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase))
+            {
+                if (group.Count() > 1 && group.Select(pair => pair.Key).Distinct().Count() > 1)
+                {
+                    EmitOnce(
+                        "arp:duplicate:" + group.Key,
+                        "ARP",
+                        "Duplicate MAC on the LAN",
+                        $"{group.Key} claims {string.Join(", ", group.Select(pair => pair.Key))}.");
+                }
             }
         }
 
-        if (_arp.Count > 0)
+        if (IsOn(MonitorFeature.Devices) && _arp.Count > 0)
         {
             foreach (var (address, mac) in current)
             {

@@ -37,8 +37,11 @@ public sealed class AppSettings
     /// <summary>Executables already reported once, so "first internet access" alerts never repeat.</summary>
     public List<string> SeenApps { get; set; } = [];
 
-    /// <summary>Background security monitors (proxy/DNS/ARP/RDP/devices/files/Wi-Fi).</summary>
+    /// <summary>Legacy all-on/all-off switch. Migrated into <see cref="MonitorFeatures"/>.</summary>
     public bool SecurityMonitors { get; set; } = true;
+
+    /// <summary>Bitmask of enabled background security monitors; -1 means migrate from SecurityMonitors.</summary>
+    public int MonitorFeatures { get; set; } = -1;
 }
 
 /// <summary>Small JSON store for UI preferences under %LocalAppData%\DoorNet.</summary>

@@ -284,7 +284,7 @@ depend on packet capture; it reads the browser's address bar.
 
 ## Security monitors
 
-**Settings -> Security monitors** runs one background monitor service and feeds events into the
+**Rules -> Security monitors** runs one background monitor service and feeds events into the
 same Alerts list. It watches system driver files and the hosts file, new LAN devices, proxy and
 DNS server changes, ARP gateway/duplicate MACs, RDP listeners/connections, DoorNet firewall
 rules, Wi-Fi SSIDs advertised with mixed open/secured security, suspicious browser hosts, and a

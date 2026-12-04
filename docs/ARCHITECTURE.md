@@ -205,7 +205,7 @@ branding are not reused).
   gambling, fake news, social) that writes the selected StevenBlack lists into the Windows hosts
   file. Detection weights still score pages in the Traffic tab; the optional VirusTotal key is
   used for the first-access app check in Alerts. Neither is a separate Rules section.
-- Security monitors (Settings): a background poller for system driver/hosts changes, LAN device
+- Security monitors (Rules): a background poller for system driver/hosts changes, LAN device
   changes, proxy/DNS settings, ARP gateway and duplicate-MAC changes, RDP listeners/connections,
   firewall rule fingerprints, mixed open/secured Wi-Fi SSIDs, suspicious browser hosts and an
   idle-time "while you were away" digest. Events merge into the same Alerts list. Remote/cloud

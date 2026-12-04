@@ -3718,15 +3718,28 @@
 
                 <StackPanel>
                     <TextBlock Text="Rules" Style="{StaticResource SectionTitle}" FontSize="17" />
-                    <TextBlock Text="Block categories of sites for every browser on this PC using the Windows hosts file."
+                    <TextBlock Text="Website blocking and the background security monitors."
                                Style="{StaticResource Caption}"
                                Margin="0,4,0,0" />
+
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <RadioButton x:Name="RuleBlockerSection"
+                                     GroupName="RuleSections"
+                                     IsChecked="True"
+                                     Style="{StaticResource SectionTab}"
+                                     Content="Website blocker" />
+                        <RadioButton x:Name="RuleMonitorsSection"
+                                     GroupName="RuleSections"
+                                     Style="{StaticResource SectionTab}"
+                                     Content="Security monitors" />
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- Website blocker -->
                 <Border Grid.Row="1"
                         Margin="0,12,0,0"
-                        Style="{StaticResource Card}">
+                        Style="{StaticResource Card}"
+                        Visibility="{Binding IsChecked, ElementName=RuleBlockerSection, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
                         <Grid>
                             <StackPanel>
@@ -3911,6 +3924,81 @@
                                    Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
+
+                <!-- Background security monitors -->
+                <Border Grid.Row="1"
+                        Margin="0,12,0,0"
+                        Style="{StaticResource Card}"
+                        Visibility="{Binding IsChecked, ElementName=RuleMonitorsSection, Converter={StaticResource BoolToVis}}">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel>
+                            <TextBlock Text="Security monitors" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="Each monitor is independent. Events appear in Alerts; turn a monitor off to stop it."
+                                       Style="{StaticResource Caption}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,0" />
+                            <TextBlock Text="{Binding MonitorStatusText}"
+                                       Style="{StaticResource Caption}"
+                                       FontSize="9.5"
+                                       TextWrapping="Wrap"
+                                       Margin="0,6,0,0" />
+                        </StackPanel>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding MonitorFeatures}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Style="{StaticResource HoverRow}" Padding="0,9"
+                                                    BorderBrush="{DynamicResource LineSoftBrush}"
+                                                    BorderThickness="0,0,0,1">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                                                        <TextBlock Text="{Binding Name}"
+                                                                   FontSize="12"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Detail}"
+                                                                   Style="{StaticResource Caption}"
+                                                                   FontSize="10"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,2,0,0" />
+                                                    </StackPanel>
+
+                                                    <Button Grid.Column="1"
+                                                            Content="{Binding ToggleText}"
+                                                            Command="{Binding ToggleCommand}"
+                                                            Style="{StaticResource GhostButton}"
+                                                            Padding="16,4"
+                                                            FontSize="10.5"
+                                                            MinWidth="58"
+                                                            VerticalAlignment="Center" />
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Text="Remote/cloud relay is not configured: it needs a server endpoint. Everything else monitors this machine locally."
+                                           Style="{StaticResource Caption}"
+                                           FontSize="9.5"
+                                           TextWrapping="Wrap"
+                                           Margin="0,10,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </Border>
             </Grid>
 
             <!-- Settings: local preferences and the optional VirusTotal key -->
@@ -4046,30 +4134,6 @@
                                 </StackPanel>
 
                                 <TextBlock Text="Packet capture needs Npcap and administrator rights. Browsers also need the certificate trusted — use Install certificate or Configure browsers above."
-                                           Style="{StaticResource Caption}"
-                                           FontSize="10"
-                                           TextWrapping="Wrap"
-                                           Margin="0,8,0,0" />
-                            </StackPanel>
-                        </Border>
-
-                        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Security monitors" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="{Binding MonitorStatusText}"
-                                           Style="{StaticResource Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0" />
-
-                                <Button Content="{Binding MonitorToggleText}"
-                                        Command="{Binding ToggleMonitorsCommand}"
-                                        Style="{StaticResource GhostButton}"
-                                        Padding="10,5"
-                                        FontSize="10.5"
-                                        HorizontalAlignment="Left"
-                                        Margin="0,10,0,0" />
-
-                                <TextBlock Text="Watches system driver changes, new LAN devices, proxy and DNS settings, ARP gateway/duplicate MACs, RDP, DoorNet firewall rules, duplicate Wi-Fi SSIDs and suspicious browser hosts. Events appear in Alerts. A remote/cloud relay needs a server endpoint and is not configured."
                                            Style="{StaticResource Caption}"
                                            FontSize="10"
                                            TextWrapping="Wrap"
