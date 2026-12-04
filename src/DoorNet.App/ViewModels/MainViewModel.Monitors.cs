@@ -78,9 +78,8 @@ public sealed partial class MainViewModel
             return;
 
         var flags = _monitors.EnabledFeatures;
-        flags = row.IsEnabled ? flags & ~row.Feature : flags | row.Feature;
+        flags = row.IsEnabled ? flags | row.Feature : flags & ~row.Feature;
         _monitors.EnabledFeatures = flags;
-        row.SetEnabled(!row.IsEnabled);
 
         var settings = SettingsStore.Load();
         settings.MonitorFeatures = (int)flags;
@@ -176,24 +175,21 @@ public sealed class MonitorFeatureRow : ObservableObject
         Detail = detail;
         _isEnabled = isEnabled;
         _toggle = toggle;
-        ToggleCommand = new RelayCommand(() => _toggle(this));
     }
 
     public MonitorFeature Feature { get; }
     public string Name { get; }
     public string Detail { get; }
-    public RelayCommand ToggleCommand { get; }
-    public string ToggleText => IsEnabled ? "On" : "Off";
 
     public bool IsEnabled
     {
         get => _isEnabled;
-        private set
+        set
         {
-            if (SetProperty(ref _isEnabled, value))
-                OnPropertyChanged(nameof(ToggleText));
+            if (!SetProperty(ref _isEnabled, value))
+                return;
+
+            _toggle(this);
         }
     }
-
-    public void SetEnabled(bool value) => IsEnabled = value;
 }
