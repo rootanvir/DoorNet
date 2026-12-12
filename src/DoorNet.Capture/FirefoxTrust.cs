@@ -95,6 +95,45 @@ public static class FirefoxTrust
     }
 
     /// <summary>
+    /// Removes DoorNet's enterprise-roots preference from every detected Firefox-family
+    /// profile. Used by the reset action; returns the number of user.js files changed.
+    /// </summary>
+    public static int RemoveConfiguration()
+    {
+        var profiles = FindBrowsers()
+            .SelectMany(browser => browser.Profiles)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var changed = 0;
+
+        foreach (var profile in profiles)
+        {
+            try
+            {
+                var path = Path.Combine(profile, "user.js");
+                if (!File.Exists(path))
+                    continue;
+
+                var existing = File.ReadAllText(path);
+                var updated = RemovePreferenceLines(existing);
+
+                if (string.Equals(existing, updated, StringComparison.Ordinal))
+                    continue;
+
+                File.WriteAllText(path, updated, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+                changed++;
+            }
+            catch (Exception)
+            {
+                // A locked profile is skipped; the certificate is still removed from Windows.
+            }
+        }
+
+        return changed;
+    }
+
+    /// <summary>
     /// Recomputes the browser trust hint without changing any files. The inspector calls this
     /// while capture is running so the "restart browser" note disappears after a restart.
     /// </summary>

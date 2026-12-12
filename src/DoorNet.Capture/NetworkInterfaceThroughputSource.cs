@@ -96,7 +96,17 @@ public sealed class NetworkInterfaceThroughputSource : IThroughputSource
         var speed = adapter.Speed > 0 ? $" · {FormatSpeed(adapter.Speed)}" : string.Empty;
         var name = adapter.Name.Length > 28 ? adapter.Name[..28] + "…" : adapter.Name;
 
-        return $"{kind} · {name}{speed}";
+        // Many adapters are literally named "Wi-Fi" or "WiFi" or "Ethernet"; don't print
+        // the same label twice with different punctuation.
+        static string Comparable(string value) =>
+            value.Replace("-", string.Empty).Replace(" ", string.Empty);
+
+        if (string.Equals(Comparable(name), Comparable(kind), StringComparison.OrdinalIgnoreCase))
+            name = string.Empty;
+
+        return string.IsNullOrEmpty(name)
+            ? $"{kind}{speed}"
+            : $"{kind} · {name}{speed}";
     }
 
     private static string FormatSpeed(long bitsPerSecond) => bitsPerSecond switch

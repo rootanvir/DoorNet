@@ -17,6 +17,7 @@
 
     <SolidColorBrush x:Key="DownloadBrush" Color="#35E08E" />
     <SolidColorBrush x:Key="UploadBrush" Color="#4C9BFF" />
+    <SolidColorBrush x:Key="AccentTextBrush" Color="#04160D" />
     <SolidColorBrush x:Key="WarnBrush" Color="#F5B95C" />
     <SolidColorBrush x:Key="DangerBrush" Color="#F87171" />
     <SolidColorBrush x:Key="SuccessSoftBrush" Color="#10251C" />

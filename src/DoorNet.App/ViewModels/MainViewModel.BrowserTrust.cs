@@ -66,6 +66,10 @@ public sealed partial class MainViewModel
     public bool HasVirusTotalScanStatus => _virusTotalScanStatus.Length > 0;
 
     public bool IsElevated => Environment.IsPrivilegedProcess;
+    public bool IsCertificateInstalled => _certificateTrust.Exists;
+    public bool IsCertificateTrusted => _certificateTrust.Trusted;
+    public bool IsNpcapInstalled =>
+        !_npcapStatus.StartsWith("Not found", StringComparison.OrdinalIgnoreCase);
     public string ElevationStatusText => IsElevated
         ? "Administrator — packet capture and firewall changes are available"
         : "Standard user — packet capture needs Restart elevated";
@@ -106,6 +110,9 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(ProxyStatusText));
         OnPropertyChanged(nameof(NpcapStatusText));
         OnPropertyChanged(nameof(IsElevated));
+        OnPropertyChanged(nameof(IsCertificateInstalled));
+        OnPropertyChanged(nameof(IsCertificateTrusted));
+        OnPropertyChanged(nameof(IsNpcapInstalled));
         OnPropertyChanged(nameof(ElevationStatusText));
         CommandManager.InvalidateRequerySuggested();
     }

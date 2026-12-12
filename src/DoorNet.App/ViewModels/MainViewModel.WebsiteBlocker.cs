@@ -7,7 +7,7 @@ using DoorNet.Capture;
 namespace DoorNet.App.ViewModels;
 
 /// <summary>One category checkbox in the website blocker card.</summary>
-public sealed class BlockerCategoryRow : ObservableObject
+public sealed class BlockerCategoryRow : ObservableObject, IRuleToggle
 {
     private readonly Action<BlockerCategoryRow> _changed;
     private bool _isSelected;
@@ -25,6 +25,16 @@ public sealed class BlockerCategoryRow : ObservableObject
     public string Title { get; }
     public string Detail { get; }
 
+    public string RuleName => Title;
+    public string RuleDetail => Detail;
+    public string RuleGroup => "Blocklist";
+
+    public bool RuleIsEnabled
+    {
+        get => IsSelected;
+        set => IsSelected = value;
+    }
+
     public bool IsSelected
     {
         get => _isSelected;
@@ -33,6 +43,7 @@ public sealed class BlockerCategoryRow : ObservableObject
             if (!SetProperty(ref _isSelected, value))
                 return;
 
+            OnPropertyChanged(nameof(RuleIsEnabled));
             _changed(this);
         }
     }
@@ -256,6 +267,7 @@ public sealed partial class MainViewModel
         if (!WebsiteBlocker.IsElevated)
         {
             WebsiteBlockerNote = "Administrator rights are required. Close DoorNet, run it elevated, then turn the blocker on.";
+            OnPropertyChanged(nameof(IsWebsiteBlockerEnabled));
             return;
         }
 
@@ -292,6 +304,7 @@ public sealed partial class MainViewModel
         finally
         {
             IsWebsiteBlockerBusy = false;
+            OnPropertyChanged(nameof(IsWebsiteBlockerEnabled));
             OnPropertyChanged(nameof(WebsiteBlockerRefreshEnabled));
 
             if (_websiteBlockerReapply)
@@ -306,6 +319,7 @@ public sealed partial class MainViewModel
     private void ApplyWebsiteBlockerStatus(BlockerStatus status)
     {
         IsWebsiteBlockerEnabled = status.IsEnabled;
+        RebuildRuleToggles();
         RefreshBlockedDomains();
         WebsiteBlockerStatusText = status.IsEnabled ? "On" : "Off";
         WebsiteBlockerCountText = status.DomainCount > 0

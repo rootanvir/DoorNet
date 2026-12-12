@@ -30,6 +30,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private const int HistoryCapacity = 90;
     private const int TabPageSize = 10;
     private const int MaxConnectionRows = 400;
+    private const int MaxUrlTracks = 300;
+    private static readonly TimeSpan UrlTrackRetention = TimeSpan.FromMinutes(30);
 
     private readonly IThroughputSource _throughputSource;
     private readonly IConnectionSource _connectionSource;
@@ -204,9 +206,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         InitializeLocationTools();
         InitializeWebsiteBlocker();
         InitializeBrowserTrust();
+        InitializeReset();
         InitializeInspector();
         InitializeAlerts();
         InitializeMonitors();
+        InitializeRuleToggles();
 
         var settings = SettingsStore.Load();
         LoadAlertSettings(settings);
@@ -659,9 +663,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _lastTickAt = now;
 
             // Both calls touch the OS and can take tens of milliseconds on a busy machine;
-            // keep them off the UI thread.
-            var counters = await Task.Run(_throughputSource.ReadCounters);
-            var connections = await Task.Run(_connectionSource.Snapshot);
+            // keep them off the UI thread and run them together so the tick waits for the
+            // slower one, not their sum.
+            var countersTask = Task.Run(_throughputSource.ReadCounters);
+            var connectionsTask = Task.Run(_connectionSource.Snapshot);
+            await Task.WhenAll(countersTask, connectionsTask);
+            var counters = await countersTask;
+            var connections = await connectionsTask;
 
             if (_disposed || !_isCapturing)
                 return;
@@ -743,7 +751,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void QueueGeolocation(IReadOnlyList<ConnectionInfo> connections)
     {
-        if (_geoPending.Count >= 3)
+        if (_geoPending.Count >= 3 || _remoteGeo.Count >= 1000)
             return;
 
         foreach (var connection in connections)
@@ -780,19 +788,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (point is { } geo)
                     _remoteGeo[address] = geo;
                 else
-                    _geoFailed.Add(address);
+                    MarkGeoFailed(address);
 
                 RebuildMarkers();
             });
         }
         catch (Exception)
         {
-            _geoFailed.Add(address);
+            MarkGeoFailed(address);
         }
         finally
         {
             _geoPending.Remove(address);
         }
+    }
+
+    private void MarkGeoFailed(string address)
+    {
+        if (_geoFailed.Count < 2000)
+            _geoFailed.Add(address);
     }
 
     private async Task LocateSelfAsync()
@@ -1898,8 +1912,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         HasLocationFix = true;
         HeadingDegrees = fix.HeadingDegrees ?? double.NaN;
         SpeedMetersPerSecond = fix.SpeedMetersPerSecond ?? double.NaN;
-        RefreshSavedPlaceDistances();
-        UpdateGeofenceStatus(fix.Latitude, fix.Longitude);
 
         LocationMapMarkers =
         [
@@ -2142,7 +2154,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             track.Hits++;
         }
 
+        PruneUrlTracks(now);
         RebuildThreatRows();
+    }
+
+    /// <summary>
+    /// Browser URLs are unique per tab; over a long session the track table would otherwise
+    /// grow without bound. Drop entries idle for 30 minutes, then keep the newest 300.
+    /// </summary>
+    private void PruneUrlTracks(DateTimeOffset now)
+    {
+        if (_urlTracks.Count == 0)
+            return;
+
+        var cutoff = now - UrlTrackRetention;
+        foreach (var key in _urlTracks
+                     .Where(pair => pair.Value.LastSeen < cutoff)
+                     .Select(pair => pair.Key)
+                     .ToList())
+        {
+            _urlTracks.Remove(key);
+        }
+
+        if (_urlTracks.Count <= MaxUrlTracks)
+            return;
+
+        foreach (var key in _urlTracks
+                     .OrderBy(pair => pair.Value.LastSeen)
+                     .Take(_urlTracks.Count - MaxUrlTracks)
+                     .Select(pair => pair.Key)
+                     .ToList())
+        {
+            _urlTracks.Remove(key);
+        }
     }
 
     private void RebuildThreatRows()
@@ -2401,7 +2445,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(HasTraffic));
 
-        TrafficSummary = $"{_recentTraffic.Count} sockets · {_urlTracks.Count} pages · " +
+        TrafficSummary = $"{_recentTraffic.Count} {(_recentTraffic.Count == 1 ? "socket" : "sockets")} · " +
+                         $"{_urlTracks.Count} {(_urlTracks.Count == 1 ? "page" : "pages")} · " +
                          $"{danger} danger · {suspicious} suspicious · {watch} watch";
         IcmpSummary = icmp.HasActivity ? icmp.Summary : "no ICMP echo traffic seen yet";
     }

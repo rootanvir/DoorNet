@@ -21,6 +21,11 @@ public sealed partial class MainViewModel
 
     public string MonitorStatusText { get => _monitorStatusText; private set => SetProperty(ref _monitorStatusText, value); }
 
+    public string MonitorSummaryText =>
+        MonitorFeatures.Count == 0
+            ? "No monitors"
+            : $"{MonitorFeatures.Count(row => row.IsEnabled)} of {MonitorFeatures.Count} monitors";
+
     private static readonly (MonitorFeature Feature, string Name, string Detail)[] MonitorCatalog =
     [
         (MonitorFeature.SystemFiles, "System file monitor", "Driver (.sys) and hosts-file changes"),
@@ -70,6 +75,8 @@ public sealed partial class MainViewModel
         MonitorStatusText = flags == MonitorFeature.None
             ? "All security monitors are off."
             : _monitors.StatusText;
+
+        OnPropertyChanged(nameof(MonitorSummaryText));
     }
 
     private void ToggleMonitorFeature(MonitorFeatureRow row)
@@ -89,6 +96,8 @@ public sealed partial class MainViewModel
         MonitorStatusText = flags == MonitorFeature.None
             ? "All security monitors are off."
             : _monitors.StatusText;
+
+        OnPropertyChanged(nameof(MonitorSummaryText));
     }
 
     private void OnMonitorEvent(MonitorEvent monitorEvent, bool whileAway)
@@ -158,7 +167,7 @@ public sealed partial class MainViewModel
 }
 
 /// <summary>One enable/disable row in Rules → Security monitors.</summary>
-public sealed class MonitorFeatureRow : ObservableObject
+public sealed class MonitorFeatureRow : ObservableObject, IRuleToggle
 {
     private readonly Action<MonitorFeatureRow> _toggle;
     private bool _isEnabled;
@@ -181,6 +190,16 @@ public sealed class MonitorFeatureRow : ObservableObject
     public string Name { get; }
     public string Detail { get; }
 
+    public string RuleName => Name;
+    public string RuleDetail => Detail;
+    public string RuleGroup => "Security monitors";
+
+    public bool RuleIsEnabled
+    {
+        get => IsEnabled;
+        set => IsEnabled = value;
+    }
+
     public bool IsEnabled
     {
         get => _isEnabled;
@@ -189,6 +208,7 @@ public sealed class MonitorFeatureRow : ObservableObject
             if (!SetProperty(ref _isEnabled, value))
                 return;
 
+            OnPropertyChanged(nameof(RuleIsEnabled));
             _toggle(this);
         }
     }

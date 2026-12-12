@@ -463,6 +463,19 @@ public static class SeverityBrushes
     }
 }
 
+/// <summary>
+/// Common shape for a rule switch. The website-blocker categories and the security monitors
+/// both appear in the same switch list, so the UI binds to these aliases rather than to two
+/// different row types.
+/// </summary>
+public interface IRuleToggle
+{
+    string RuleName { get; }
+    string RuleDetail { get; }
+    string RuleGroup { get; }
+    bool RuleIsEnabled { get; set; }
+}
+
 /// <summary>One line in the Traffic tab: a socket, a scored page, or the ICMP line.</summary>
 public sealed record TrafficRow(
     string Key,

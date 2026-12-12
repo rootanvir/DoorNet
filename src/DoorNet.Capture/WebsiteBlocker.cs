@@ -94,9 +94,20 @@ public static class WebsiteBlocker
 
     private static string BackupPath => _hostsPathOverride is { } overridden ? overridden + ".backup" : DefaultBackupPath;
 
-    internal static void UseHostsPathForTests(string? path) => _hostsPathOverride = path;
+    internal static void UseHostsPathForTests(string? path)
+    {
+        _hostsPathOverride = path;
+        InvalidateBlockedDomainsCache();
+    }
 
     private static Mutex? _hostsMutex;
+
+    // Parsing a 2 MB hosts file is repeated at startup and whenever the alert list refreshes.
+    // Cache the blocked-domain set until the file's path, length or write time changes.
+    private static string? _blockedDomainsCachePath;
+    private static DateTime _blockedDomainsCacheWriteUtc;
+    private static long _blockedDomainsCacheLength;
+    private static IReadOnlyCollection<string>? _blockedDomainsCache;
 
     public static bool IsElevated => Environment.IsPrivilegedProcess;
 
@@ -170,7 +181,19 @@ public static class WebsiteBlocker
         try
         {
             if (!File.Exists(HostsPath))
+            {
+                InvalidateBlockedDomainsCache();
                 return [];
+            }
+
+            var info = new FileInfo(HostsPath);
+            if (_blockedDomainsCache is not null
+                && string.Equals(_blockedDomainsCachePath, info.FullName, StringComparison.OrdinalIgnoreCase)
+                && _blockedDomainsCacheWriteUtc == info.LastWriteTimeUtc
+                && _blockedDomainsCacheLength == info.Length)
+            {
+                return _blockedDomainsCache;
+            }
 
             var lines = ReadHostsLines();
             var start = Array.FindIndex(lines, IsBeginMarker);
@@ -188,6 +211,11 @@ public static class WebsiteBlocker
                 if (parts.Length >= 2 && parts[0] == "0.0.0.0")
                     domains.Add(parts[1]);
             }
+
+            _blockedDomainsCache = domains;
+            _blockedDomainsCachePath = info.FullName;
+            _blockedDomainsCacheWriteUtc = info.LastWriteTimeUtc;
+            _blockedDomainsCacheLength = info.Length;
 
             return domains;
         }
@@ -279,6 +307,39 @@ public static class WebsiteBlocker
             or TaskCanceledException or InvalidOperationException)
         {
             return GetStatus() with { Note = $"Blocker could not be changed: {ex.Message}" };
+        }
+    }
+
+    /// <summary>
+    /// Removes DoorNet's hosts-file section (current and legacy markers) and flushes DNS.
+    /// Used by the full reset action; the rest of the hosts file is left untouched.
+    /// </summary>
+    public static (bool Changed, string Message) ResetHosts()
+    {
+        if (!IsElevated)
+        {
+            return (false,
+                "Administrator rights are required to edit the Windows hosts file. Restart DoorNet elevated.");
+        }
+
+        try
+        {
+            var removed = WithHostsLock(RemoveSection);
+
+            if (!removed)
+                return (false, "No DoorNet section was present; the hosts file was left untouched.");
+
+            FlushDns();
+            return (true, "Removed the DoorNet section from the hosts file and flushed the DNS cache.");
+        }
+        catch (Exception ex) when (IsFileBusy(ex))
+        {
+            return (false,
+                $"The hosts file is locked by another program. DoorNet retried {WriteAttempts} times; try again in a moment.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return (false, $"Could not update the hosts file: {ex.Message}");
         }
     }
 
@@ -663,6 +724,7 @@ public static class WebsiteBlocker
     /// </summary>
     private static void WriteHostsLines(IReadOnlyList<string> lines)
     {
+        InvalidateBlockedDomainsCache();
         EnsureBackup();
         DeleteStaleTemp();
 
@@ -808,6 +870,14 @@ public static class WebsiteBlocker
 
     private static bool IsFileBusy(Exception ex) =>
         ex is IOException && (ex.HResult & 0xFFFF) is 32 or 33;
+
+    private static void InvalidateBlockedDomainsCache()
+    {
+        _blockedDomainsCache = null;
+        _blockedDomainsCachePath = null;
+        _blockedDomainsCacheWriteUtc = default;
+        _blockedDomainsCacheLength = 0;
+    }
 
     /// <summary>Serializes hosts-file edits between DoorNet instances.</summary>
     private static T WithHostsLock<T>(Func<T> action)

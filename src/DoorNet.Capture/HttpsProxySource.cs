@@ -30,6 +30,9 @@ public sealed class HttpsProxySource
         "DoorNet",
         "https-proxy-backup.json");
 
+    private const string RunOnceKeyPath = @"Software\Microsoft\Windows\CurrentVersion\RunOnce";
+    private const string RunOnceValueName = "DoorNetProxyRecovery";
+
     private readonly object _gate = new();
     private readonly ConcurrentDictionary<Guid, ProxyFlowState> _flows = new();
     private readonly ConnectionTableSource _connections = new();
@@ -38,6 +41,7 @@ public sealed class HttpsProxySource
     private ProxyServer? _proxy;
     private ExplicitProxyEndPoint? _endPoint;
     private ProxySettingsSnapshot? _originalProxy;
+    private Guid _sessionId;
     private string? _rootThumbprint;
     private DateTimeOffset _lastProcessRefresh = DateTimeOffset.MinValue;
     private DateTimeOffset _lastBrowserTrustRefresh = DateTimeOffset.MinValue;
@@ -61,6 +65,8 @@ public sealed class HttpsProxySource
         if (IsRunning)
             return;
 
+        _sessionId = Guid.NewGuid();
+        RegisterRecoveryOnLogon();
         SaveProxySettings();
 
         var proxy = new ProxyServer();
@@ -112,12 +118,23 @@ public sealed class HttpsProxySource
         _lastBrowserTrustRefresh = DateTimeOffset.MinValue;
         LastError = null;
         StatusText = $"HTTPS capture on 127.0.0.1:{port} · root certificate trusted · system proxy set";
+
+        // This process can be killed at any moment while the system proxy points at it.
+        // A tiny second instance waits for this PID to exit and restores the proxy if the
+        // backup is still present, so the user does not have to reopen DoorNet to get
+        // their internet back.
+        StartProxyGuard();
     }
 
     public void Stop(bool removeCertificate = true)
     {
         if (!IsRunning)
+        {
+            // A Start that failed before IsRunning was set can still have written the
+            // backup and changed the proxy. Restore only this process's backup.
+            RestoreOwnBackup(removeCertificate);
             return;
+        }
 
         IsRunning = false;
 
@@ -186,6 +203,25 @@ public sealed class HttpsProxySource
     {
         lock (_gate)
         {
+            var cutoff = DateTimeOffset.Now.AddMinutes(-10);
+            foreach (var (id, flow) in _flows)
+            {
+                if (flow.LastSeen < cutoff)
+                    _flows.TryRemove(id, out _);
+            }
+
+            if (_flows.Count > 1000)
+            {
+                foreach (var id in _flows
+                             .OrderBy(pair => pair.Value.LastSeen)
+                             .Take(_flows.Count - 800)
+                             .Select(pair => pair.Key)
+                             .ToList())
+                {
+                    _flows.TryRemove(id, out _);
+                }
+            }
+
             return _flows.Values
                 .Select(flow => flow.ToRecord())
                 .OrderByDescending(flow => flow.LastSeen)
@@ -487,6 +523,7 @@ public sealed class HttpsProxySource
             File.WriteAllText(BackupPath, JsonSerializer.Serialize(new ProxyBackup
             {
                 ProcessId = Environment.ProcessId,
+                SessionId = _sessionId,
                 Enable = original.Enable,
                 Server = original.Server,
                 Override = original.Override,
@@ -500,25 +537,116 @@ public sealed class HttpsProxySource
     }
 
     /// <summary>Restores proxy settings left behind if DoorNet was killed while intercepting.</summary>
-    public static void RecoverAbandonedProxy()
+    public static void RecoverAbandonedProxy() =>
+        RecoverAbandonedProxy(force: false, requiredProcessId: null);
+
+    /// <summary>
+    /// Waits for a DoorNet process to exit and restores its proxy backup if it did not clean
+    /// up. Launched as a hidden second instance when HTTPS capture starts.
+    /// </summary>
+    public static void RunProxyGuard(int parentProcessId, Guid? sessionId = null)
+    {
+        Process? parent = null;
+        try
+        {
+            parent = Process.GetProcessById(parentProcessId);
+            if (!parent.ProcessName.Contains("DoorNet", StringComparison.OrdinalIgnoreCase))
+            {
+                parent.Dispose();
+                parent = null;
+            }
+        }
+        catch (ArgumentException)
+        {
+            // The parent already exited before the guard started.
+        }
+        catch (Exception)
+        {
+            parent?.Dispose();
+            parent = null;
+        }
+
+        if (parent is not null)
+        {
+            using (parent)
+            {
+                while (true)
+                {
+                    // Capture can stop normally and delete the backup while the app keeps
+                    // running; the guard should exit then instead of lingering all session.
+                    if (!BackupMatchesSession(sessionId))
+                        return;
+
+                    try
+                    {
+                        if (parent.WaitForExit(750))
+                            break;
+                    }
+                    catch (Exception)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        RecoverAbandonedProxy(
+            force: true,
+            requiredProcessId: parentProcessId,
+            requiredSessionId: sessionId);
+    }
+
+    private static bool BackupMatchesSession(Guid? sessionId)
     {
         try
         {
             if (!File.Exists(BackupPath))
+                return false;
+
+            if (sessionId is null)
+                return true;
+
+            var backup = JsonSerializer.Deserialize<ProxyBackup>(File.ReadAllText(BackupPath));
+            return backup is not null && backup.SessionId == sessionId.Value;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static void RecoverAbandonedProxy(
+        bool force,
+        int? requiredProcessId,
+        Guid? requiredSessionId = null)
+    {
+        try
+        {
+            if (!File.Exists(BackupPath))
+            {
+                UnregisterRecoveryOnLogon();
                 return;
+            }
 
             var backup = JsonSerializer.Deserialize<ProxyBackup>(File.ReadAllText(BackupPath));
             if (backup is null)
             {
                 File.Delete(BackupPath);
+                UnregisterRecoveryOnLogon();
                 return;
             }
 
-            if (backup.ProcessId > 0)
+            if (requiredProcessId is { } required && backup.ProcessId != required)
+                return;
+
+            if (requiredSessionId is { } requiredSession && backup.SessionId != requiredSession)
+                return;
+
+            if (!force && backup.ProcessId > 0)
             {
                 try
                 {
-                    var process = Process.GetProcessById(backup.ProcessId);
+                    using var process = Process.GetProcessById(backup.ProcessId);
                     if (process.ProcessName.Contains("DoorNet", StringComparison.OrdinalIgnoreCase))
                         return;
                 }
@@ -535,6 +663,99 @@ public sealed class HttpsProxySource
                     FirefoxTrust.MarkCertificateRemoved();
             }
             File.Delete(BackupPath);
+            UnregisterRecoveryOnLogon();
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void StartProxyGuard()
+    {
+        var executable = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(executable))
+            return;
+
+        try
+        {
+            using var guard = Process.Start(new ProcessStartInfo(executable)
+            {
+                Arguments = $"--proxy-guard {Environment.ProcessId} {_sessionId:N}",
+                UseShellExecute = false,
+                CreateNoWindow = true
+            });
+        }
+        catch (Exception)
+        {
+            // Best effort: the next DoorNet launch still recovers the backup.
+        }
+    }
+
+    /// <summary>
+    /// A power loss kills both DoorNet and its proxy guard, so register a one-shot logon
+    /// recovery while capture is active. It is removed as soon as the proxy is restored.
+    /// </summary>
+    private static void RegisterRecoveryOnLogon()
+    {
+        try
+        {
+            var executable = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(executable))
+                return;
+
+            using var key = Registry.CurrentUser.CreateSubKey(RunOnceKeyPath);
+            key?.SetValue(
+                RunOnceValueName,
+                $"\"{executable}\" --recover-proxy",
+                RegistryValueKind.String);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static void UnregisterRecoveryOnLogon()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunOnceKeyPath, writable: true);
+            key?.DeleteValue(RunOnceValueName, throwOnMissingValue: false);
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    /// <summary>
+    /// Restores the backup only when it belongs to this process and this proxy session.
+    /// Used when Start failed before IsRunning was set and the app is shutting down.
+    /// </summary>
+    private void RestoreOwnBackup(bool removeCertificate)
+    {
+        try
+        {
+            if (!File.Exists(BackupPath))
+                return;
+
+            var backup = JsonSerializer.Deserialize<ProxyBackup>(File.ReadAllText(BackupPath));
+            if (backup is null
+                || backup.ProcessId != Environment.ProcessId
+                || backup.SessionId != _sessionId)
+            {
+                return;
+            }
+
+            ApplyProxySettings(backup.Enable, backup.Server, backup.Override, backup.AutoConfigUrl);
+
+            if (removeCertificate && !KeepCertificateOnStop)
+            {
+                CertificateStore.RemoveRoot(backup.RootThumbprint);
+                if (!string.IsNullOrWhiteSpace(backup.RootThumbprint))
+                    FirefoxTrust.MarkCertificateRemoved();
+            }
+
+            File.Delete(BackupPath);
+            UnregisterRecoveryOnLogon();
         }
         catch (Exception)
         {
@@ -550,10 +771,48 @@ public sealed class HttpsProxySource
         {
             ApplyProxySettings(original.Enable, original.Server, original.Override, original.AutoConfigUrl);
             File.Delete(BackupPath);
+            UnregisterRecoveryOnLogon();
         }
         catch (Exception ex)
         {
             LastError = ex.Message;
+        }
+    }
+
+    /// <summary>
+    /// Restores the system proxy from DoorNet's backup even if the process that created it is
+    /// gone. The reset action calls this after stopping a running proxy.
+    /// </summary>
+    public static string ResetSystemProxy()
+    {
+        try
+        {
+            if (!File.Exists(BackupPath))
+                return "No DoorNet proxy backup was found; the system proxy was left unchanged.";
+
+            var backup = JsonSerializer.Deserialize<ProxyBackup>(File.ReadAllText(BackupPath));
+            if (backup is null)
+            {
+                File.Delete(BackupPath);
+                UnregisterRecoveryOnLogon();
+                return "Removed an empty DoorNet proxy backup.";
+            }
+
+            ApplyProxySettings(backup.Enable, backup.Server, backup.Override, backup.AutoConfigUrl);
+
+            if (!string.IsNullOrWhiteSpace(backup.RootThumbprint))
+            {
+                CertificateStore.RemoveRoot(backup.RootThumbprint);
+                FirefoxTrust.MarkCertificateRemoved();
+            }
+
+            File.Delete(BackupPath);
+            UnregisterRecoveryOnLogon();
+            return "Restored the system proxy settings that were active before DoorNet changed them.";
+        }
+        catch (Exception ex)
+        {
+            return $"Could not restore the system proxy: {ex.Message}";
         }
     }
 
@@ -596,6 +855,7 @@ public sealed class HttpsProxySource
     private sealed class ProxyBackup
     {
         public int ProcessId { get; set; }
+        public Guid SessionId { get; set; }
         public int Enable { get; set; }
         public string? Server { get; set; }
         public string? Override { get; set; }

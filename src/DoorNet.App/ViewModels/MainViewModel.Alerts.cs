@@ -78,6 +78,8 @@ public sealed partial class MainViewModel
 
     public bool HasApiKey => !string.IsNullOrWhiteSpace(_reputation.Key);
 
+    public string VirusTotalStateText => HasApiKey ? "Configured" : "Not configured";
+
     public bool IsApiKeyRevealed => _isApiKeyRevealed;
 
     public string ApiKeyRevealText => _isApiKeyRevealed ? "Hide" : "Show";
@@ -109,6 +111,7 @@ public sealed partial class MainViewModel
     private void NotifyApiKeyChanged()
     {
         OnPropertyChanged(nameof(HasApiKey));
+        OnPropertyChanged(nameof(VirusTotalStateText));
         OnPropertyChanged(nameof(ApiKeyDisplayText));
     }
 
@@ -369,6 +372,18 @@ public sealed partial class MainViewModel
         else
         {
             _blockedAttempts[key] = new BlockedSiteAttempt(key, host, url, process, now);
+        }
+
+        if (_blockedAttempts.Count > 200)
+        {
+            foreach (var stale in _blockedAttempts
+                         .OrderBy(pair => pair.Value.LastSeen)
+                         .Take(_blockedAttempts.Count - 150)
+                         .Select(pair => pair.Key)
+                         .ToList())
+            {
+                _blockedAttempts.Remove(stale);
+            }
         }
 
         RebuildBlockedSiteAlerts();

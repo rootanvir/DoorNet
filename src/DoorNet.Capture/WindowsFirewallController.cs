@@ -197,6 +197,80 @@ public sealed class WindowsFirewallController : IFirewallController
             inbound: direction == FirewallDirection.In ? blocked : null,
             outbound: direction == FirewallDirection.Out ? blocked : null);
 
+    /// <summary>
+    /// Removes every rule DoorNet ever created, including legacy rules that have no direction
+    /// suffix and rules that are currently disabled. This is deliberately based on the live
+    /// firewall, not the state file, so it also works after the state file was lost or edited.
+    /// </summary>
+    public FirewallChangeResult ResetAll()
+    {
+        if (!IsAvailable)
+            return FirewallChangeResult.Fail(FirewallChangeStatus.NotElevated, UnavailableReason!);
+
+        lock (_sync)
+        {
+            try
+            {
+                var names = new List<string>();
+
+                foreach (dynamic rule in Rules)
+                {
+                    try
+                    {
+                        var grouping = rule.Grouping as string ?? string.Empty;
+                        var name = rule.Name as string ?? string.Empty;
+
+                        if (name.Length == 0)
+                            continue;
+
+                        if (string.Equals(grouping, FirewallRuleNames.Group, StringComparison.Ordinal)
+                            || name.StartsWith("DoorNet block ", StringComparison.OrdinalIgnoreCase))
+                        {
+                            names.Add(name);
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        // A rule can disappear or deny property access mid-enumeration.
+                    }
+                }
+
+                var removed = 0;
+                var failed = 0;
+
+                foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        if (RuleExists(Rules, name))
+                        {
+                            Rules.Remove(name);
+                            removed++;
+                        }
+                    }
+                    catch (Exception)
+                    {
+                        failed++;
+                    }
+                }
+
+                _blocked.Clear();
+                _enabled = true;
+                SaveState();
+
+                var message = $"Removed {removed} DoorNet firewall rule(s).";
+                if (failed > 0)
+                    message += $" {failed} rule(s) could not be removed.";
+
+                return FirewallChangeResult.Ok(message);
+            }
+            catch (Exception ex)
+            {
+                return FirewallChangeResult.Fail(FirewallChangeStatus.Failed, Explain(ex));
+            }
+        }
+    }
+
     public FirewallChangeResult Block(string? executablePath) =>
         Apply(executablePath, inbound: true, outbound: true);
 

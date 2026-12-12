@@ -17,6 +17,8 @@ public sealed record CertificateTrustInfo(
 /// </summary>
 public static class InterceptionCertificate
 {
+    private const string SubjectName = "DoorNet HTTPS Inspector";
+
     private static readonly string DefaultPfxPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Titanium.Web.Proxy",
@@ -58,7 +60,7 @@ public static class InterceptionCertificate
     public static CertificateTrustInfo Install()
     {
         using var proxy = new ProxyServer();
-        proxy.CertificateManager.RootCertificateName = "DoorNet HTTPS Inspector";
+        proxy.CertificateManager.RootCertificateName = SubjectName;
         proxy.CertificateManager.EnsureRootCertificate(
             userTrustRootCertificate: true,
             machineTrustRootCertificate: false);
@@ -81,5 +83,28 @@ public static class InterceptionCertificate
         }
 
         return GetInfo();
+    }
+
+    /// <summary>
+    /// Full reset: removes DoorNet certificate entries from the user and machine stores even
+    /// when the local PFX is missing. The PFX is kept on disk because Titanium's default path
+    /// may be shared with other tools; the caller also removes the Firefox trust preference.
+    /// </summary>
+    public static string Reset()
+    {
+        var info = GetInfo();
+
+        if (!string.IsNullOrWhiteSpace(info.Thumbprint))
+            CertificateStore.RemoveRoot(info.Thumbprint);
+
+        CertificateStore.RemoveBySubject(SubjectName);
+
+        FirefoxTrust.MarkCertificateRemoved();
+
+        var remaining = CertificateStore.CountBySubject(SubjectName);
+
+        return remaining == 0
+            ? "Removed the DoorNet root certificate from the certificate stores."
+            : $"Still found {remaining} DoorNet certificate entry/entries; remove them in certmgr.msc if needed.";
     }
 }

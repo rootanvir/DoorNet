@@ -1,9 +1,9 @@
 using System.Collections.Concurrent;
-using System.Diagnostics;
 using System.Globalization;
+using System.Net;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
+using DoorNet.Core.Scanning;
 using Microsoft.Win32;
 
 namespace DoorNet.Capture;
@@ -195,7 +195,7 @@ public sealed class SecurityMonitors : IDisposable
                     EmitOnce("dns:" + dns, "DNS", "DNS servers changed", dns);
             }
 
-            if (_pollCount % 6 == 0)
+            if (_pollCount % 12 == 0)
             {
                 var rules = ReadFirewallRules();
                 if (rules != _firewallRules)
@@ -527,6 +527,9 @@ public sealed class SecurityMonitors : IDisposable
 
     private string ReadFirewallRules()
     {
+        if (!Environment.IsPrivilegedProcess)
+            return "unavailable";
+
         try
         {
             return _firewall.GetRuleSnapshot(allGroups: true);
@@ -539,43 +542,64 @@ public sealed class SecurityMonitors : IDisposable
 
     private static Dictionary<string, string> ReadArp()
     {
+        const int ErrorInsufficientBuffer = 122;
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("arp", "-a")
+            var size = 0;
+            var status = GetIpNetTable(IntPtr.Zero, ref size, false);
+
+            // The sizing call normally returns ERROR_INSUFFICIENT_BUFFER (122). Only a
+            // genuine failure or an empty table should stop us here.
+            for (var attempt = 0;
+                 attempt < 3 && size > 0 && (status == 0 || status == ErrorInsufficientBuffer);
+                 attempt++)
             {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true
-            });
-            if (process is null)
-                return result;
-
-            var text = process.StandardOutput.ReadToEnd();
-            process.WaitForExit(3000);
-
-            foreach (Match match in Regex.Matches(
-                         text,
-                         @"^\s*(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F-]{17})\s+",
-                         RegexOptions.Multiline))
-            {
-                var address = match.Groups[1].Value;
-                var mac = match.Groups[2].Value.ToUpperInvariant();
-
-                // arp -a lists subnet broadcast and multicast rows; they are not devices.
-                if (mac == "FF-FF-FF-FF-FF-FF"
-                    || mac.StartsWith("01-00-5E", StringComparison.OrdinalIgnoreCase)
-                    || mac.StartsWith("33-33", StringComparison.OrdinalIgnoreCase)
-                    || address == "255.255.255.255"
-                    || address.EndsWith(".255", StringComparison.Ordinal))
+                var buffer = Marshal.AllocHGlobal(size);
+                try
                 {
-                    continue;
-                }
+                    status = GetIpNetTable(buffer, ref size, false);
+                    if (status != 0)
+                        continue;
 
-                result[address] = mac;
+                    var rows = Marshal.ReadInt32(buffer);
+                    for (var i = 0; i < rows; i++)
+                    {
+                        // MIB_IPNETROW is 24 bytes: index(4), addr length(4), MAC(8),
+                        // IPv4 address(4), type(4).
+                        var row = IntPtr.Add(buffer, 4 + (i * 24));
+                        var length = Marshal.ReadInt32(row, 4);
+                        if (length != 6)
+                            continue;
+
+                        var macBytes = new byte[6];
+                        Marshal.Copy(IntPtr.Add(row, 8), macBytes, 0, 6);
+                        if (!MacAddress.IsUnicast(macBytes))
+                            continue;
+
+                        var address = new IPAddress(BitConverter.GetBytes(Marshal.ReadInt32(row, 16)));
+                        if (address.Equals(IPAddress.Broadcast)
+                            || address.ToString().EndsWith(".255", StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        var mac = string.Join("-", macBytes.Select(value => value.ToString("X2")));
+                        result[address.ToString()] = mac;
+                    }
+
+                    return result;
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(buffer);
+                }
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is DllNotFoundException
+                                       or EntryPointNotFoundException
+                                       or OutOfMemoryException)
         {
         }
 
@@ -620,6 +644,9 @@ public sealed class SecurityMonitors : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool GetLastInputInfo(ref LastInputInfo plii);
+
+    [DllImport("iphlpapi.dll")]
+    private static extern int GetIpNetTable(IntPtr table, ref int size, bool order);
 
     public void Dispose() => Stop();
 }

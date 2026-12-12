@@ -41,6 +41,32 @@
                 <StackPanel Grid.Column="0"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
+                    <Border Width="26"
+                            Height="26"
+                            CornerRadius="7"
+                            Background="{DynamicResource LogoBrush}"
+                            BorderBrush="{DynamicResource LogoBorderBrush}"
+                            BorderThickness="1"
+                            Margin="0,0,9,0"
+                            VerticalAlignment="Center">
+                        <Image Source="Assets/DoorNet.ico"
+                               Width="17"
+                               Height="17"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+                    <TextBlock Text="DoorNet"
+                               FontFamily="{StaticResource DisplayFont}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center"
+                               Margin="0,0,12,0" />
+                    <Border Width="1"
+                            Height="22"
+                            Background="{DynamicResource LineBrush}"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center" />
+
                     <RadioButton x:Name="MonitorTab"
                                  GroupName="NavTabs"
                                  IsChecked="True"
@@ -147,11 +173,98 @@
                   Visibility="{Binding IsChecked, ElementName=MonitorTab, Converter={StaticResource BoolToVis}}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" MinHeight="240" />
             </Grid.RowDefinitions>
 
+            <!-- Page header -->
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel>
+                    <TextBlock Text="Monitor" Style="{StaticResource SectionTitle}" FontSize="17" />
+                    <TextBlock Text="Live throughput, applications and connections."
+                               Style="{StaticResource Caption}"
+                               Margin="0,4,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource SubtlePillBrush}"
+                            BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8,3"
+                            Margin="0,0,8,0"
+                            ToolTip="{Binding AdapterSummary}">
+                        <TextBlock Text="{Binding AdapterSummary}"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   MaxWidth="260"
+                                   TextTrimming="CharacterEllipsis" />
+                    </Border>
+
+                    <Border Padding="7,3"
+                            CornerRadius="20"
+                            BorderThickness="1"
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            ToolTip="{Binding LastError}">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource LivePillBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource LivePillBorderBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsCapturing}" Value="False">
+                                        <Setter Property="Background" Value="{DynamicResource PausedPillBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource PausedPillBorderBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="5" Height="5" Margin="0,0,5,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsCapturing}" Value="False">
+                                                <Setter Property="Fill" Value="{DynamicResource TextMutedBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding StatusText}"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Button Content="{Binding CaptureButtonLabel}"
+                            Command="{Binding ToggleCaptureCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Padding="11,5"
+                            FontSize="10.5"
+                            Margin="0,0,6,0"
+                            ToolTip="Pause or resume live sampling. The connection list and chart stop updating while paused."
+                            AutomationProperties.Name="Pause or resume capture" />
+
+                    <Button Content="Reset session"
+                            Command="{Binding ResetSessionCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Padding="11,5"
+                            FontSize="10.5"
+                            ToolTip="Reset session totals, peaks and the chart. DoorNet settings are unchanged."
+                            AutomationProperties.Name="Reset session" />
+                </StackPanel>
+            </Grid>
+
             <!-- Speed meter, meters and map -->
-            <Grid Grid.Row="0">
+            <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.55*" />
                     <ColumnDefinition Width="1*" />
@@ -314,43 +427,7 @@
                                     </Border>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                    <Border Padding="7,3"
-                                            CornerRadius="20"
-                                            BorderThickness="1"
-                                            Margin="0,0,14,0"
-                                            VerticalAlignment="Center"
-                                            ToolTip="{Binding LastError}">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{DynamicResource LivePillBrush}" />
-                                                <Setter Property="BorderBrush" Value="{DynamicResource LivePillBorderBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsCapturing}" Value="False">
-                                                        <Setter Property="Background" Value="{DynamicResource PausedPillBrush}" />
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource PausedPillBorderBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Ellipse Width="5" Height="5" Margin="0,0,5,0" VerticalAlignment="Center">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsCapturing}" Value="False">
-                                                                <Setter Property="Fill" Value="{DynamicResource TextMutedBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                            <TextBlock Text="{Binding StatusText}"
-                                                       FontSize="10"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        </StackPanel>
-                                    </Border>
+                                    
                                     <Ellipse Width="7" Height="7" Fill="{DynamicResource DownloadBrush}" Margin="0,0,6,0" />
                                     <TextBlock Text="Mine" Style="{StaticResource Caption}" Margin="0,0,14,0" />
                                     <Ellipse Width="7" Height="7" Fill="{DynamicResource DangerBrush}" Margin="0,0,6,0" />
@@ -376,7 +453,7 @@
 
 
             <!-- Tables -->
-            <Grid Grid.Row="1" Margin="0,14,0,0">
+            <Grid Grid.Row="2" Margin="0,14,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.25*" />
                     <ColumnDefinition Width="1.05*" />
@@ -1122,14 +1199,7 @@
                                      GroupName="ScannerSections"
                                      Style="{StaticResource SectionTab}"
                                      Content="GPS" />
-                        <RadioButton x:Name="ScanAircraftSection"
-                                     GroupName="ScannerSections"
-                                     Style="{StaticResource SectionTab}"
-                                     Content="Aircraft" />
-                        <RadioButton x:Name="ScanSavedSection"
-                                     GroupName="ScannerSections"
-                                     Style="{StaticResource SectionTab}"
-                                     Content="Saved" />
+
                         <RadioButton x:Name="ScanUpnpSection"
                                      GroupName="ScannerSections"
                                      Style="{StaticResource SectionTab}"
@@ -2243,18 +2313,7 @@
                                                     Padding="9,3"
                                                     FontSize="10"
                                                     Margin="0,0,6,6" />
-                                            <Button Content="Save place"
-                                                    Command="{Binding SavePlaceCommand}"
-                                                    Style="{StaticResource GhostButton}"
-                                                    Padding="9,3"
-                                                    FontSize="10"
-                                                    Margin="0,0,6,6" />
-                                            <Button Content="Set geofence"
-                                                    Command="{Binding SetGeofenceCommand}"
-                                                    Style="{StaticResource GhostButton}"
-                                                    Padding="9,3"
-                                                    FontSize="10"
-                                                    Margin="0,0,6,6" />
+
                                         </WrapPanel>
                                         <TextBlock Text="{Binding LocationActionStatusText}"
                                                    Style="{StaticResource Caption}"
@@ -2455,448 +2514,6 @@
                         </Grid>
                     </Grid>
                 </Grid>
-                <!-- Aircraft and other ADS-B vehicles -->
-                <Grid Grid.Row="1"
-                      Margin="0,12,0,0"
-                      Visibility="{Binding IsChecked, ElementName=ScanAircraftSection, Converter={StaticResource BoolToVis}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <Grid>
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Background="{DynamicResource SubtlePillBrush}"
-                                    CornerRadius="5"
-                                    Padding="6,2"
-                                    VerticalAlignment="Center"
-                                    Visibility="{Binding HasAircraftResults, Converter={StaticResource BoolToVis}}">
-                                <TextBlock Text="{Binding AircraftSummaryText}"
-                                           FontSize="10"
-                                           Foreground="{DynamicResource TextMutedBrush}" />
-                            </Border>
-                            <TextBlock Text="{Binding AircraftStatusText}"
-                                       Style="{StaticResource Caption}"
-                                       Margin="10,0,0,0"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-
-                        <Button Content="{Binding AircraftButtonText}"
-                                Command="{Binding ScanAircraftCommand}"
-                                IsEnabled="{Binding AircraftButtonEnabled}"
-                                Style="{StaticResource GhostButton}"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Center"
-                                ToolTip="Free ADS-B data from adsb.lol, with OpenSky as fallback" />
-                    </Grid>
-
-                    <Grid Grid.Row="1" Margin="0,12,9,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.55*" />
-                            <ColumnDefinition Width="1*" />
-                        </Grid.ColumnDefinitions>
-
-                        <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,7,0" Padding="0,0,0,4">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-
-                                <Border Style="{StaticResource HoverRow}" Padding="12,8,12,6"
-                                        BorderBrush="{DynamicResource LineSoftBrush}"
-                                        BorderThickness="0,0,0,1">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="100" />
-                                            <ColumnDefinition Width="78" />
-                                            <ColumnDefinition Width="150" />
-                                            <ColumnDefinition Width="78" />
-                                            <ColumnDefinition Width="76" />
-                                            <ColumnDefinition Width="82" />
-                                            <ColumnDefinition Width="86" />
-                                            <ColumnDefinition Width="68" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Grid.Column="0" Text="CALLSIGN" Style="{StaticResource TableHeader}" />
-                                        <TextBlock Grid.Column="1" Text="TYPE" Style="{StaticResource TableHeader}" />
-                                        <TextBlock Grid.Column="2" Text="CATEGORY" Style="{StaticResource TableHeader}" />
-                                        <TextBlock Grid.Column="3" Text="ALTITUDE" Style="{StaticResource TableHeader}" />
-                                        <TextBlock Grid.Column="4" Text="SPEED" Style="{StaticResource TableHeader}" />
-                                        <TextBlock Grid.Column="5" Text="HEADING" Style="{StaticResource TableHeader}" />
-                                        <TextBlock Grid.Column="6" Text="DISTANCE" Style="{StaticResource TableHeader}" />
-                                        <TextBlock Grid.Column="7" Text="SQUAWK" Style="{StaticResource TableHeader}" />
-                                    </Grid>
-                                </Border>
-
-                                <Grid Grid.Row="1">
-                                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                        <ItemsControl ItemsSource="{Binding Aircraft}" controls:RowSelection.Enabled="True">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Border Style="{StaticResource HoverRow}" Padding="12,7"
-                                                            BorderBrush="{DynamicResource LineSoftBrush}"
-                                                            BorderThickness="0,0,0,1"
-                                                            ToolTip="{Binding Tooltip}">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="100" />
-                                                                <ColumnDefinition Width="78" />
-                                                                <ColumnDefinition Width="150" />
-                                                                <ColumnDefinition Width="78" />
-                                                                <ColumnDefinition Width="76" />
-                                                                <ColumnDefinition Width="82" />
-                                                                <ColumnDefinition Width="86" />
-                                                                <ColumnDefinition Width="68" />
-                                                            </Grid.ColumnDefinitions>
-
-                                                            <TextBlock Grid.Column="0"
-                                                                       Text="{Binding Callsign}"
-                                                                       FontSize="11"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       VerticalAlignment="Center" />
-
-                                                            <TextBlock Grid.Column="1"
-                                                                       Text="{Binding Type}"
-                                                                       FontSize="10"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       TextTrimming="CharacterEllipsis"
-                                                                       VerticalAlignment="Center" />
-
-                                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                                <Ellipse Width="5" Height="5" Fill="{Binding CategoryBrush}" Margin="0,0,5,0" />
-                                                                <TextBlock Text="{Binding Category}"
-                                                                           FontSize="10"
-                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                           TextTrimming="CharacterEllipsis" />
-                                                            </StackPanel>
-
-                                                            <TextBlock Grid.Column="3" Text="{Binding Altitude}" FontSize="10"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                       VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="4" Text="{Binding Speed}" FontSize="10"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                       VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="5" Text="{Binding Heading}" FontSize="10"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="6" Text="{Binding Distance}" FontSize="10"
-                                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                                       VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="7" Text="{Binding Squawk}" FontSize="10"
-                                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                                       VerticalAlignment="Center" />
-                                                        </Grid>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </ScrollViewer>
-
-                                    <Border>
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding ShowAircraftEmpty}" Value="False">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <TextBlock Text="&#xE709;"
-                                                       FontFamily="{StaticResource GlyphFont}"
-                                                       FontSize="30"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Text="{Binding AircraftEmptyTitle}"
-                                                       FontSize="13"
-                                                       FontWeight="SemiBold"
-                                                       HorizontalAlignment="Center"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       Margin="0,12,0,0" />
-                                            <TextBlock Text="{Binding AircraftEmptyText}"
-                                                       Style="{StaticResource Caption}"
-                                                       TextAlignment="Center"
-                                                       TextWrapping="Wrap"
-                                                       MaxWidth="430"
-                                                       HorizontalAlignment="Center"
-                                                       Margin="0,4,0,0" />
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-                            </Grid>
-                        </Border>
-
-                        <Border Grid.Column="1" Style="{StaticResource Card}" Padding="10">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="ADS-B MAP" Style="{StaticResource TileLabel}" Margin="4,2,0,0" />
-                                    <TextBlock Text="free · adsb.lol / OpenSky"
-                                               Style="{StaticResource Caption}"
-                                               FontSize="10"
-                                               Margin="9,1,0,0" />
-                                </StackPanel>
-                                <controls:NearbyMapView Grid.Row="1"
-                                                        CenterLatitude="{Binding LocationLatitude}"
-                                                        CenterLongitude="{Binding LocationLongitude}"
-                                                        Places="{Binding AircraftMapPlaces}"
-                                                        Approximate="{Binding IsApproximateLocation}"
-                                                        Zoom="7"
-                                                        Margin="0,7,0,0"
-                                                        MinHeight="360" />
-                            </Grid>
-                        </Border>
-                    </Grid>
-                </Grid>
-
-                <!-- Saved places and geofence -->
-                <Grid Grid.Row="1"
-                      Margin="0,12,0,0"
-                      Visibility="{Binding IsChecked, ElementName=ScanSavedSection, Converter={StaticResource BoolToVis}}">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Text="Saved places and geofence state are stored locally in %LocalAppData%\DoorNet\location.json."
-                               Style="{StaticResource Caption}" />
-
-                    <Grid Grid.Row="1" Margin="0,12,9,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.15*" />
-                            <ColumnDefinition Width="1*" />
-                        </Grid.ColumnDefinitions>
-
-                        <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,7,0" Padding="14,12">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-
-                                <Grid>
-                                    <TextBlock Text="Saved places" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-                                    <Border Background="{DynamicResource SubtlePillBrush}"
-                                            CornerRadius="5"
-                                            Padding="6,2"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding SavedPlacesStatusText}"
-                                                   FontSize="10"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
-                                    </Border>
-                                </Grid>
-
-                                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,0">
-                                    <TextBox Text="{Binding SavedPlaceNameInput, UpdateSourceTrigger=PropertyChanged}"
-                                             Style="{StaticResource Input}"
-                                             Width="300"
-                                             ToolTip="Optional name. Leave blank to use the address or city." />
-                                    <Button Content="Save current"
-                                            Command="{Binding SavePlaceCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="12,4"
-                                            FontSize="10.5"
-                                            Margin="6,0,0,0" />
-                                </StackPanel>
-
-                                <Grid Grid.Row="2" Margin="0,12,0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="112" />
-                                        <ColumnDefinition Width="77" />
-                                        <ColumnDefinition Width="104" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="NAME" Style="{StaticResource TableHeader}" />
-                                    <TextBlock Grid.Column="1" Text="COORDINATES" Style="{StaticResource TableHeader}" />
-                                    <TextBlock Grid.Column="2" Text="DISTANCE" Style="{StaticResource TableHeader}" />
-                                    <TextBlock Grid.Column="3" Text="ACTIONS" Style="{StaticResource TableHeader}" />
-                                </Grid>
-
-                                <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto">
-                                    <ItemsControl ItemsSource="{Binding SavedPlaces}" controls:RowSelection.Enabled="True">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <Border Style="{StaticResource HoverRow}" Padding="0,7"
-                                                        BorderBrush="{DynamicResource LineSoftBrush}"
-                                                        BorderThickness="0,0,0,1"
-                                                        ToolTip="{Binding Tooltip}">
-                                                    <Grid>
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="112" />
-                                                            <ColumnDefinition Width="77" />
-                                                            <ColumnDefinition Width="104" />
-                                                        </Grid.ColumnDefinitions>
-
-                                                        <TextBlock Grid.Column="0"
-                                                                   Text="{Binding Name}"
-                                                                   FontSize="11.5"
-                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   VerticalAlignment="Center"
-                                                                   Margin="0,0,10,0" />
-                                                        <TextBlock Grid.Column="1"
-                                                                   Text="{Binding Coordinates}"
-                                                                   FontSize="9.5"
-                                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                                   VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="2"
-                                                                   Text="{Binding Distance}"
-                                                                   FontSize="9.5"
-                                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                                   VerticalAlignment="Center" />
-                                                        <StackPanel Grid.Column="3" Orientation="Horizontal">
-                                                            <Button Content="Open"
-                                                                    Command="{Binding DataContext.OpenSavedPlaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}"
-                                                                    Style="{StaticResource GhostButton}"
-                                                                    Padding="7,1"
-                                                                    FontSize="9"
-                                                                    Margin="0,0,4,0" />
-                                                            <Button Content="Remove"
-                                                                    Command="{Binding DataContext.RemoveSavedPlaceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                    CommandParameter="{Binding}"
-                                                                    Style="{StaticResource GhostButton}"
-                                                                    Padding="7,1"
-                                                                    FontSize="9" />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Border>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </Grid>
-                        </Border>
-
-                        <Grid Grid.Column="1">
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
-
-                            <Border Style="{StaticResource Card}" Padding="14,12">
-                                <StackPanel>
-                                    <Grid>
-                                        <TextBlock Text="Geofence" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-                                        <Border Background="{DynamicResource SubtlePillBrush}"
-                                                CornerRadius="5"
-                                                Padding="6,2"
-                                                HorizontalAlignment="Right"
-                                                VerticalAlignment="Center"
-                                                Visibility="{Binding HasGeofence, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="ACTIVE" FontSize="9" FontWeight="SemiBold"
-                                                       Foreground="{DynamicResource DownloadBrush}" />
-                                        </Border>
-                                    </Grid>
-
-                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <TextBlock Text="Radius" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="0,0,7,0" />
-                                        <TextBox Text="{Binding GeofenceRadiusText, UpdateSourceTrigger=PropertyChanged}"
-                                                 Style="{StaticResource Input}"
-                                                 Width="80" />
-                                        <TextBlock Text="metres" Style="{StaticResource Caption}" VerticalAlignment="Center" Margin="6,0,10,0" />
-                                        <Button Content="Set here"
-                                                Command="{Binding SetGeofenceCommand}"
-                                                Style="{StaticResource GhostButton}"
-                                                Padding="9,3"
-                                                FontSize="10"
-                                                Margin="0,0,6,0" />
-                                        <Button Content="Clear"
-                                                Command="{Binding ClearGeofenceCommand}"
-                                                Style="{StaticResource GhostButton}"
-                                                Padding="9,3"
-                                                FontSize="10" />
-                                    </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <Ellipse Width="6" Height="6" Fill="{Binding GeofenceBrush}"
-                                                 VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock Text="{Binding GeofenceStatusText}"
-                                                   FontSize="11"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   TextWrapping="Wrap" />
-                                    </StackPanel>
-
-                                    <TextBlock Text="The geofence is checked on every real GPS fix. Leaving the radius plays a short alert sound and adds an event below."
-                                               Style="{StaticResource Caption}"
-                                               FontSize="9.5"
-                                               TextWrapping="Wrap"
-                                               Margin="0,6,0,0" />
-                                </StackPanel>
-                            </Border>
-
-                            <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,7,0,0" Padding="14,12">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-                                    <TextBlock Text="Geofence alerts" Style="{StaticResource SectionTitle}" />
-                                    <Grid Grid.Row="1" Margin="0,8,0,0">
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                            <ItemsControl ItemsSource="{Binding GeofenceAlerts}" controls:RowSelection.Enabled="True">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Border Style="{StaticResource HoverRow}" Padding="0,6"
-                                                                BorderBrush="{DynamicResource LineSoftBrush}"
-                                                                BorderThickness="0,0,0,1">
-                                                            <Grid>
-                                                                <Grid.ColumnDefinitions>
-                                                                    <ColumnDefinition Width="64" />
-                                                                    <ColumnDefinition Width="12" />
-                                                                    <ColumnDefinition Width="*" />
-                                                                </Grid.ColumnDefinitions>
-                                                                <TextBlock Grid.Column="0" Text="{Binding Time}"
-                                                                           FontSize="10"
-                                                                           Foreground="{DynamicResource TextMutedBrush}"
-                                                                           VerticalAlignment="Center" />
-                                                                <Ellipse Grid.Column="1" Width="6" Height="6"
-                                                                         Fill="{Binding Brush}"
-                                                                         VerticalAlignment="Center" />
-                                                                <TextBlock Grid.Column="2" Text="{Binding Message}"
-                                                                           FontSize="11"
-                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                           VerticalAlignment="Center"
-                                                                           Margin="5,0,0,0" />
-                                                            </Grid>
-                                                        </Border>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-
-                                        <TextBlock Text="No geofence events yet."
-                                                   TextWrapping="Wrap"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding GeofenceAlerts.Count}" Value="0">
-                                                            <Setter Property="Visibility" Value="Visible" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </TextBlock.Style>
-                                        </TextBlock>
-                                    </Grid>
-                                </Grid>
-                            </Border>
-                        </Grid>
-                    </Grid>
-                </Grid>
-
                 <!-- UPnP / SSDP devices -->
                 <Grid Grid.Row="1"
                       Margin="0,12,0,0"
@@ -3708,7 +3325,7 @@
                 </Border>
             </Grid>
 
-            <!-- Rules: website blocker -->
+            <!-- Rules: website blocker and security monitors in one card -->
             <Grid Margin="20,16,20,14"
                   Visibility="{Binding IsChecked, ElementName=RulesTab, Converter={StaticResource BoolToVis}}">
                 <Grid.RowDefinitions>
@@ -3716,290 +3333,293 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <StackPanel>
-                    <TextBlock Text="Rules" Style="{StaticResource SectionTitle}" FontSize="17" />
-                    <TextBlock Text="Website blocking and the background security monitors."
-                               Style="{StaticResource Caption}"
-                               Margin="0,4,0,0" />
+                <!-- Page header -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <RadioButton x:Name="RuleBlockerSection"
-                                     GroupName="RuleSections"
-                                     IsChecked="True"
-                                     Style="{StaticResource SectionTab}"
-                                     Content="Website blocker" />
-                        <RadioButton x:Name="RuleMonitorsSection"
-                                     GroupName="RuleSections"
-                                     Style="{StaticResource SectionTab}"
-                                     Content="Security monitors" />
-                    </StackPanel>
-                </StackPanel>
-
-                <!-- Website blocker -->
-                <Border Grid.Row="1"
-                        Margin="0,12,0,0"
-                        Style="{StaticResource Card}"
-                        Visibility="{Binding IsChecked, ElementName=RuleBlockerSection, Converter={StaticResource BoolToVis}}">
                     <StackPanel>
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Website blocker" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="Adds curated blocklists to the Windows hosts file. Pick the categories to block, then turn it on or off for every browser on this PC."
-                                           Style="{StaticResource Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
-                                <Ellipse Width="7" Height="7" Fill="{Binding WebsiteBlockerBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                <TextBlock Text="{Binding WebsiteBlockerStatusText}"
-                                           FontSize="11"
-                                           FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Grid>
+                        <TextBlock Text="Rules" Style="{StaticResource SectionTitle}" FontSize="17" />
+                        <TextBlock Text="Website blocking and background security monitors, kept together."
+                                   Style="{StaticResource Caption}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                            <Button Content="{Binding WebsiteBlockerToggleText}"
-                                    Command="{Binding ToggleWebsiteBlockerCommand}"
-                                    IsEnabled="{Binding WebsiteBlockerToggleEnabled}"
-                                    Style="{StaticResource GhostButton}"
-                                    Padding="14,6"
-                                    FontSize="11"
-                                    Margin="0,0,6,0" />
-                            <Button Content="Update list"
-                                    Command="{Binding RefreshWebsiteBlockerCommand}"
-                                    IsEnabled="{Binding WebsiteBlockerRefreshEnabled}"
-                                    ToolTip="Downloads the selected lists again. Turning the blocker on or changing categories reuses the local cache, so it is near-instant."
-                                    Style="{StaticResource GhostButton}"
-                                    Padding="12,6"
-                                    FontSize="11"
-                                    Margin="0,0,6,0" />
-                            <Button Content="Open source"
-                                    Command="{Binding OpenWebsiteBlockerSourceCommand}"
-                                    Style="{StaticResource GhostButton}"
-                                    Padding="12,6"
-                                    FontSize="11"
-                                    Margin="0,0,6,0" />
-                            <Button Content="Restart elevated"
-                                    Command="{Binding RestartElevatedCommand}"
-                                    Visibility="{Binding CanOfferElevation, Converter={StaticResource BoolToVis}}"
-                                    Style="{StaticResource GhostButton}"
-                                    Padding="12,6"
-                                    FontSize="11" />
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource SubtlePillBrush}"
+                            BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="9,4"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE9D5;"
+                                       FontFamily="{StaticResource GlyphFont}"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0" />
+                            <TextBlock Text="Changes apply immediately"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" />
                         </StackPanel>
+                    </Border>
+                </Grid>
 
-                        <Grid Margin="0,16,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="140" />
-                                <ColumnDefinition Width="140" />
-                                <ColumnDefinition Width="200" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                                <TextBlock Text="STATUS" Style="{StaticResource TileLabel}" />
-                                <TextBlock Text="{Binding WebsiteBlockerStatusText}" FontSize="13"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1">
-                                <TextBlock Text="DOMAINS" Style="{StaticResource TileLabel}" />
-                                <TextBlock Text="{Binding WebsiteBlockerCountText}" FontSize="13"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="UPDATED" Style="{StaticResource TileLabel}" />
-                                <TextBlock Text="{Binding WebsiteBlockerUpdatedText}" FontSize="13"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="3">
-                                <TextBlock Text="CATEGORIES" Style="{StaticResource TileLabel}" />
-                                <TextBlock Text="{Binding WebsiteBlockerCategoriesText}" FontSize="13"
-                                           Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0" />
-                            </StackPanel>
-                        </Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                    <Border Style="{StaticResource Card}" Padding="16,14">
+                        <StackPanel>
 
-                        <Border Margin="0,14,0,0"
-                                Padding="12,10"
-                                CornerRadius="6"
-                                Background="{DynamicResource SurfaceAltBrush}">
-                            <StackPanel>
-                                <ItemsControl ItemsSource="{Binding BlockerCategories}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <CheckBox Content="{Binding Title}"
-                                                      ToolTip="{Binding Detail}"
-                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                      Style="{StaticResource CategoryChip}"
-                                                      IsEnabled="{Binding DataContext.WebsiteBlockerCanEdit, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                      Margin="0,0,8,8" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <TextBlock Text="Changing a category re-applies the blocklist immediately when the blocker is on. At least one category stays selected; use Turn off blocker to stop blocking."
+                            <!-- Website blocker -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <ToggleButton Grid.Column="0"
+                                              Style="{StaticResource ToggleSwitchToggle}"
+                                              IsChecked="{Binding IsWebsiteBlockerEnabled, Mode=OneWay}"
+                                              Command="{Binding ToggleWebsiteBlockerCommand}"
+                                              IsEnabled="{Binding WebsiteBlockerToggleEnabled}"
+                                              AutomationProperties.Name="Website blocker"
+                                              ToolTip="Main switch: turns the website blocker on or off for every sub switch below."
+                                              VerticalAlignment="Top"
+                                              Margin="0,2,12,0" />
+
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="Website blocker" Style="{StaticResource SectionTitle}" />
+                                    <TextBlock Text="Curated blocklists in the Windows hosts file, for every browser on this PC."
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,0" />
+                                </StackPanel>
+
+                                <Border Grid.Column="2"
+                                        CornerRadius="6"
+                                        BorderThickness="1"
+                                        Padding="8,3"
+                                        VerticalAlignment="Top">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource PausedPillBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource PausedPillBorderBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsWebsiteBlockerEnabled}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource LivePillBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource LivePillBorderBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Ellipse Width="6" Height="6" Fill="{Binding WebsiteBlockerBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding WebsiteBlockerStatusText}"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="Update list"
+                                        Command="{Binding RefreshWebsiteBlockerCommand}"
+                                        IsEnabled="{Binding WebsiteBlockerRefreshEnabled}"
+                                        ToolTip="Downloads the selected lists again. Turning the blocker on or changing categories reuses the local cache."
+                                        Style="{StaticResource GhostButton}"
+                                        Padding="11,5"
+                                        FontSize="10.5"
+                                        Margin="0,0,6,0" />
+                                <Button Content="Open source"
+                                        Command="{Binding OpenWebsiteBlockerSourceCommand}"
+                                        Style="{StaticResource GhostButton}"
+                                        Padding="11,5"
+                                        FontSize="10.5"
+                                        Margin="0,0,6,0" />
+                                <Button Content="Restart elevated"
+                                        Command="{Binding RestartElevatedCommand}"
+                                        Visibility="{Binding CanOfferElevation, Converter={StaticResource BoolToVis}}"
+                                        Style="{StaticResource GhostButton}"
+                                        Padding="11,5"
+                                        FontSize="10.5" />
+                            </StackPanel>
+
+
+
+                            <Border Background="{DynamicResource SurfaceAltBrush}"
+                                    BorderBrush="{DynamicResource LineSoftBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10"
+                                    Margin="0,14,0,0">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsWebsiteBlockerEnabled}" Value="True">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="&#xE72E;"
+                                               FontFamily="{StaticResource GlyphFont}"
+                                               FontSize="14"
+                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,10,0" />
+                                    <StackPanel>
+                                        <TextBlock Text="Main switch is off"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        <TextBlock Text="Turn it on to reveal the blocklist sub switches in the combined list below."
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="9.5"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Background="{DynamicResource SurfaceAltBrush}"
+                                    BorderBrush="{DynamicResource LineSoftBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="9,7"
+                                    Margin="0,12,0,0">
+                                <TextBlock Text="{Binding WebsiteBlockerNote}"
+                                           Style="{StaticResource Caption}"
+                                           FontSize="10"
+                                           TextWrapping="Wrap" />
+                            </Border>
+
+
+
+                            <!-- Combined switch list: blocklist categories (when enabled) and security monitors -->
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel>
+                                    <TextBlock Text="PROTECTION SWITCHES" Style="{StaticResource TileLabel}" />
+                                    <TextBlock Text="Blocklist categories and security monitors, all in one list."
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,3,0,0" />
+                                </StackPanel>
+
+                                <Border Grid.Column="1"
+                                        Background="{DynamicResource BadgeBrush}"
+                                        BorderBrush="{DynamicResource LineBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="8,3"
+                                        VerticalAlignment="Top">
+                                    <TextBlock Text="{Binding MonitorSummaryText}"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                            </Grid>
+
+                                                        <ItemsControl ItemsSource="{Binding RuleTogglesView}" Margin="0,4,0,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+
+                                <ItemsControl.GroupStyle>
+                                    <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate>
+                                                <Grid Margin="0,10,0,3">
+                                                    <TextBlock Text="{Binding Name}"
+                                                               Style="{StaticResource TileLabel}" />
+                                                    <TextBlock Text="{Binding ItemCount, StringFormat={}{0} switches}"
+                                                               HorizontalAlignment="Right"
+                                                               Style="{StaticResource Caption}"
+                                                               FontSize="9" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                    </GroupStyle>
+                                </ItemsControl.GroupStyle>
+
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource SettingsRow}" Padding="0,8" Margin="0,0,14,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <CheckBox Grid.Column="0"
+                                                          Style="{StaticResource ToggleSwitch}"
+                                                          IsChecked="{Binding RuleIsEnabled, Mode=TwoWay}"
+                                                          AutomationProperties.Name="{Binding RuleName}"
+                                                          VerticalAlignment="Center"
+                                                          Margin="0,0,12,0" />
+
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="{Binding RuleName}"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding RuleDetail}"
+                                                               Style="{StaticResource Caption}"
+                                                               FontSize="10"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Border Background="{DynamicResource SurfaceAltBrush}"
+                                    BorderBrush="{DynamicResource LineSoftBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="9,7"
+                                    Margin="0,10,0,0">
+                                <TextBlock Text="{Binding MonitorStatusText}"
                                            Style="{StaticResource Caption}"
                                            FontSize="9.5"
-                                           TextWrapping="Wrap"
-                                           Margin="0,2,0,0" />
-                            </StackPanel>
-                        </Border>
+                                           TextWrapping="Wrap" />
+                            </Border>
 
-                        <TextBlock Text="ALLOWED SITES — never blocked" Style="{StaticResource TileLabel}" Margin="0,14,0,0" />
-                        <Grid Margin="0,6,0,0">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBox Grid.Column="0"
-                                     Style="{StaticResource Input}"
-                                     Text="{Binding NewBlockerAllowedDomain, UpdateSourceTrigger=PropertyChanged}"
-                                     ToolTip="Domain to exempt, e.g. example.com. Subdomains are exempt too." />
-                            <Button Grid.Column="1"
-                                    Content="Allow"
-                                    Command="{Binding AddBlockerAllowedDomainCommand}"
-                                    Style="{StaticResource GhostButton}"
-                                    Padding="12,5"
-                                    FontSize="11"
-                                    Margin="8,0,0,0" />
-                        </Grid>
-
-                        <ItemsControl ItemsSource="{Binding BlockerAllowedDomains}" controls:RowSelection.Enabled="True" Margin="0,4,0,0">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Style="{StaticResource HoverRow}" Padding="0,4"
-                                            BorderBrush="{DynamicResource LineSoftBrush}"
-                                            BorderThickness="0,0,0,1">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0"
-                                                       Text="{Binding}"
-                                                       FontSize="11.5"
-                                                       VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <Button Grid.Column="1"
-                                                    Content="Remove"
-                                                    Style="{StaticResource GhostButton}"
-                                                    Padding="10,3"
-                                                    FontSize="10.5"
-                                                    Command="{Binding DataContext.RemoveBlockerAllowedDomainCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}" />
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Text="No sites exempted yet. Add a domain here when a normal site stops working with the blocker on."
-                                   FontSize="9.5"
-                                   TextWrapping="Wrap"
-                                   Margin="0,4,0,0">
-                            <TextBlock.Style>
-                                <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                    <Setter Property="Visibility" Value="Collapsed" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding HasBlockerAllowedDomains}" Value="False">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </TextBlock.Style>
-                        </TextBlock>
-
-                        <TextBlock Text="{Binding WebsiteBlockerNote}"
-                                   Style="{StaticResource Caption}"
-                                   TextWrapping="Wrap"
-                                   Margin="0,10,0,0" />
-
-                        <TextBlock Text="Source: StevenBlack/hosts. Lists are cached locally after download, so a failed download falls back to the cached copy. Uses the Windows hosts file, so it needs administrator rights. Sites that use DNS-over-HTTPS, a VPN or their own resolver can bypass it. Larger lists mean more DNS Client work after each change."
-                                   Style="{StaticResource Caption}"
-                                   FontSize="9.5"
-                                   TextWrapping="Wrap"
-                                   Margin="0,8,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <!-- Background security monitors -->
-                <Border Grid.Row="1"
-                        Margin="0,12,0,0"
-                        Style="{StaticResource Card}"
-                        Visibility="{Binding IsChecked, ElementName=RuleMonitorsSection, Converter={StaticResource BoolToVis}}">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
-
-                        <StackPanel>
-                            <TextBlock Text="Security monitors" Style="{StaticResource SectionTitle}" />
-                            <TextBlock Text="Each monitor is independent. Events appear in Alerts; turn a monitor off to stop it."
+                            <TextBlock Text="Remote/cloud relay is not configured; every monitor runs locally on this PC."
                                        Style="{StaticResource Caption}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,4,0,0" />
-                            <TextBlock Text="{Binding MonitorStatusText}"
-                                       Style="{StaticResource Caption}"
-                                       FontSize="9.5"
+                                       FontSize="9"
                                        TextWrapping="Wrap"
                                        Margin="0,6,0,0" />
+
+                            <TextBlock Text="Source: StevenBlack/hosts · cached locally · hosts-file blocking can be bypassed by DNS-over-HTTPS, a VPN or a custom resolver."
+                                       Style="{StaticResource Caption}"
+                                       FontSize="9"
+                                       TextWrapping="Wrap"
+                                       Margin="0,8,0,0" />
                         </StackPanel>
-
-                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,10,0,0">
-                            <StackPanel>
-                                <ItemsControl ItemsSource="{Binding MonitorFeatures}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource HoverRow}" Padding="0,9"
-                                                    BorderBrush="{DynamicResource LineSoftBrush}"
-                                                    BorderThickness="0,0,0,1">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition Width="*" />
-                                                    </Grid.ColumnDefinitions>
-
-                                                    <CheckBox Grid.Column="0"
-                                                              Style="{StaticResource ToggleSwitch}"
-                                                              IsChecked="{Binding IsEnabled, Mode=TwoWay}"
-                                                              AutomationProperties.Name="{Binding Name}"
-                                                              VerticalAlignment="Center"
-                                                              Margin="0,0,14,0" />
-
-                                                    <StackPanel Grid.Column="1" Margin="0,0,16,0">
-                                                        <TextBlock Text="{Binding Name}"
-                                                                   FontSize="12"
-                                                                   FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                   TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Detail}"
-                                                                   Style="{StaticResource Caption}"
-                                                                   FontSize="10"
-                                                                   TextWrapping="Wrap"
-                                                                   Margin="0,2,0,0" />
-                                                    </StackPanel>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <TextBlock Text="Remote/cloud relay is not configured: it needs a server endpoint. Everything else monitors this machine locally."
-                                           Style="{StaticResource Caption}"
-                                           FontSize="9.5"
-                                           TextWrapping="Wrap"
-                                           Margin="0,10,0,0" />
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Grid>
-                </Border>
+                    </Border>
+                </ScrollViewer>
             </Grid>
 
-            <!-- Settings: local preferences and the optional VirusTotal key -->
+            <!-- Settings: a two-pane preferences screen with one focused category at a time -->
             <Grid Margin="20,16,20,14"
                   Visibility="{Binding IsChecked, ElementName=SettingsTab, Converter={StaticResource BoolToVis}}">
                 <Grid.RowDefinitions>
@@ -4007,278 +3627,848 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <StackPanel>
-                    <TextBlock Text="Settings" Style="{StaticResource SectionTitle}" FontSize="17" />
-                    <TextBlock Text="Everything here is stored on this machine, in %LocalAppData%\DoorNet\settings.json."
-                               Style="{StaticResource Caption}"
-                               Margin="0,4,0,0" />
-                </StackPanel>
+                <!-- Page header -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,14,0,0">
                     <StackPanel>
+                        <TextBlock Text="Settings" Style="{StaticResource SectionTitle}" FontSize="17" />
+                        <TextBlock Text="Control HTTPS inspection, reputation lookups and alert exceptions. Everything is stored on this PC."
+                                   Style="{StaticResource Caption}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
 
-                        <Border Style="{StaticResource Card}">
-                            <StackPanel>
-                                <TextBlock Text="HTTPS interception &amp; browser trust" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="{Binding CertificateTrustStatus}"
-                                           Style="{StaticResource Caption}"
-                                           Margin="0,4,0,0" />
-                                <TextBlock Text="{Binding CertificateTrustDetail}"
-                                           Style="{StaticResource Caption}"
-                                           FontSize="10"
-                                           TextWrapping="Wrap"
-                                           Margin="0,3,0,0" />
+                    <Border Grid.Column="1"
+                            Background="{DynamicResource SubtlePillBrush}"
+                            BorderBrush="{DynamicResource LineBrush}"
+                            BorderThickness="1"
+                            CornerRadius="7"
+                            Padding="9,4"
+                            VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72E;"
+                                       FontFamily="{StaticResource GlyphFont}"
+                                       FontSize="10"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,6,0" />
+                            <TextBlock Text="Local only"
+                                       FontSize="10"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </Grid>
 
-                                <WrapPanel Margin="0,10,0,0">
-                                    <Button Content="Install certificate"
-                                            Command="{Binding InstallCertificateCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
-                                            FontSize="10.5"
-                                            Margin="0,0,6,6" />
-                                    <Button Content="Remove certificate"
-                                            Command="{Binding RemoveCertificateCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
-                                            FontSize="10.5"
-                                            Margin="0,0,6,6" />
-                                    <Button Content="Configure browsers"
-                                            Command="{Binding ConfigureBrowserTrustCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
-                                            FontSize="10.5"
-                                            Margin="0,0,6,6" />
-                                    <Button Content="Refresh"
-                                            Command="{Binding RefreshBrowserTrustCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
-                                            FontSize="10.5"
-                                            Margin="0,0,6,6" />
-                                    <Button Content="Certificate manager"
-                                            Command="{Binding OpenCertificateManagerCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
-                                            FontSize="10.5"
-                                            Margin="0,0,6,6" />
-                                </WrapPanel>
+                <Grid Grid.Row="1" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="236" />
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                                <Button Content="{Binding KeepCertificateButtonText}"
-                                        Command="{Binding ToggleKeepCertificateCommand}"
-                                        Style="{StaticResource GhostButton}"
-                                        Padding="10,5"
-                                        FontSize="10.5"
-                                        HorizontalAlignment="Left"
-                                        Margin="0,2,0,0" />
+                    <!-- Category rail -->
+                    <Border Style="{StaticResource Card}" Padding="8" VerticalAlignment="Stretch">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
 
-                                <TextBlock Text="{Binding TrustActionText}"
-                                           Visibility="{Binding HasTrustActionText, Converter={StaticResource BoolToVis}}"
-                                           Style="{StaticResource Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,8,0,0" />
+                            <TextBlock Text="PREFERENCES"
+                                       Style="{StaticResource TileLabel}"
+                                       Margin="10,6,10,8" />
 
-                                <TextBlock Text="{Binding BrowserTrustStatusText}"
-                                           Style="{StaticResource Caption}"
-                                           Margin="0,10,0,0" />
-                                <TextBlock Text="{Binding BrowserTrustNote}"
-                                           Style="{StaticResource Caption}"
-                                           FontSize="10"
-                                           TextWrapping="Wrap"
-                                           Margin="0,3,0,0" />
+                            <StackPanel Grid.Row="1">
+                                <RadioButton x:Name="SettingsTrustSection"
+                                             GroupName="SettingsSections"
+                                             Style="{StaticResource SettingsNav}"
+                                             IsChecked="True"
+                                             Tag="&#xE72E;"
+                                             AutomationProperties.Name="HTTPS and browser trust">
+                                    <StackPanel>
+                                        <TextBlock Text="HTTPS &amp; trust" />
+                                        <TextBlock Text="Certificate and browser trust"
+                                                   FontSize="10"
+                                                   FontWeight="Normal"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="SettingsReadinessSection"
+                                             GroupName="SettingsSections"
+                                             Style="{StaticResource SettingsNav}"
+                                             Tag="&#xE9D9;"
+                                             AutomationProperties.Name="Permissions and readiness">
+                                    <StackPanel>
+                                        <TextBlock Text="Readiness" />
+                                        <TextBlock Text="Admin, Npcap, proxy and certificate"
+                                                   FontSize="10"
+                                                   FontWeight="Normal"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="SettingsVirusTotalSection"
+                                             GroupName="SettingsSections"
+                                             Style="{StaticResource SettingsNav}"
+                                             Tag="&#xE721;"
+                                             AutomationProperties.Name="VirusTotal">
+                                    <StackPanel>
+                                        <TextBlock Text="VirusTotal" />
+                                        <TextBlock Text="File reputation lookups"
+                                                   FontSize="10"
+                                                   FontWeight="Normal"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="SettingsAllowedAppsSection"
+                                             GroupName="SettingsSections"
+                                             Style="{StaticResource SettingsNav}"
+                                             Tag="&#xE8FD;"
+                                             AutomationProperties.Name="Allowed apps">
+                                    <StackPanel>
+                                        <TextBlock Text="Allowed apps" />
+                                        <TextBlock Text="Alert exceptions"
+                                                   FontSize="10"
+                                                   FontWeight="Normal"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
+
+                                <RadioButton x:Name="SettingsResetSection"
+                                             GroupName="SettingsSections"
+                                             Style="{StaticResource SettingsNav}"
+                                             Tag="&#xE72C;"
+                                             AutomationProperties.Name="Reset and cleanup">
+                                    <StackPanel>
+                                        <TextBlock Text="Reset &amp; cleanup" />
+                                        <TextBlock Text="Undo DoorNet network changes"
+                                                   FontSize="10"
+                                                   FontWeight="Normal"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </RadioButton>
                             </StackPanel>
-                        </Border>
 
-                        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Permissions &amp; readiness" Style="{StaticResource SectionTitle}" />
+                            <StackPanel Grid.Row="2" Margin="10,8,10,4">
+                                <Border Background="{DynamicResource SurfaceAltBrush}"
+                                        BorderBrush="{DynamicResource LineSoftBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="7"
+                                        Padding="9,7">
+                                    <StackPanel>
+                                        <TextBlock Text="Stored on this PC"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock Text="%LocalAppData%\DoorNet"
+                                                   FontSize="9.5"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
 
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="170" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
+                    <!-- Content pane -->
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Margin="0,0,3,0">
+                        <Grid MaxWidth="940" HorizontalAlignment="Stretch">
 
-                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Administrator" Style="{StaticResource Caption}" Margin="0,3" />
-                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding ElevationStatusText}" FontSize="11" TextWrapping="Wrap" Margin="0,3" />
+                            <!-- ==================== HTTPS & TRUST ==================== -->
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=SettingsTrustSection, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="HTTPS interception &amp; browser trust"
+                                               Style="{StaticResource SectionTitle}"
+                                               FontSize="16" />
+                                    <TextBlock Text="Decrypt HTTPS traffic in the inspector. The root certificate is trusted only on this PC."
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
 
-                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Npcap capture driver" Style="{StaticResource Caption}" Margin="0,3" />
-                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding NpcapStatusText}" FontSize="11" TextWrapping="Wrap" Margin="0,3" />
+                                <Border Style="{StaticResource Card}" Padding="16,14">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
 
-                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Windows system proxy" Style="{StaticResource Caption}" Margin="0,3" />
-                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ProxyStatusText}" FontSize="11" Margin="0,3" />
+                                            <StackPanel>
+                                                <TextBlock Text="Interception certificate" Style="{StaticResource SectionTitle}" />
+                                                <TextBlock Text="Install once so Chrome, Edge and other browsers can be inspected."
+                                                           Style="{StaticResource Caption}"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,3,0,0" />
+                                            </StackPanel>
 
-                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Interception certificate" Style="{StaticResource Caption}" Margin="0,3" />
-                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CertificateTrustStatus}" FontSize="11" TextWrapping="Wrap" Margin="0,3" />
-                                </Grid>
+                                            <Border Grid.Column="1"
+                                                    Background="{DynamicResource BadgeBrush}"
+                                                    BorderBrush="{DynamicResource LineBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="6"
+                                                    Padding="8,3"
+                                                    VerticalAlignment="Top">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsCertificateInstalled}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource WarnBrush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsCertificateTrusted}" Value="True">
+                                                                        <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="{Binding CertificateTrustStatus}"
+                                                               FontSize="10"
+                                                               FontWeight="SemiBold"
+                                                               VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsCertificateInstalled}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding IsCertificateTrusted}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource DownloadBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
 
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="{Binding CertificateTrustDetail}"
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,8,0,0" />
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                            <Button Content="Install certificate"
+                                                    Command="{Binding InstallCertificateCommand}"
+                                                    Style="{StaticResource PrimaryButton}"
+                                                    Margin="0,0,6,0" />
+                                            <Button Content="Remove"
+                                                    Command="{Binding RemoveCertificateCommand}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Padding="12,5"
+                                                    FontSize="10.5"
+                                                    Margin="0,0,6,0" />
+                                            <Button Content="Certificate manager"
+                                                    Command="{Binding OpenCertificateManagerCommand}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Padding="12,5"
+                                                    FontSize="10.5" />
+                                        </StackPanel>
+
+                                        <TextBlock Text="{Binding TrustActionText}"
+                                                   Visibility="{Binding HasTrustActionText, Converter={StaticResource BoolToVis}}"
+                                                   Style="{StaticResource Caption}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,10,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel>
+                                            <TextBlock Text="Keep after capture stops" Style="{StaticResource SectionTitle}" />
+                                            <TextBlock Text="Leave the certificate trusted when HTTPS capture stops. This avoids a browser restart next time, but keeps the root installed."
+                                                       Style="{StaticResource Caption}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,4,0,0" />
+                                        </StackPanel>
+
+                                        <ToggleButton Grid.Column="1"
+                                                      Style="{StaticResource ToggleSwitchToggle}"
+                                                      IsChecked="{Binding KeepCertificateInstalled, Mode=OneWay}"
+                                                      Command="{Binding ToggleKeepCertificateCommand}"
+                                                      VerticalAlignment="Center"
+                                                      Margin="16,0,0,0"
+                                                      AutomationProperties.Name="Keep certificate after stop" />
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Browser trust" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="{Binding BrowserTrustStatusText}"
+                                                   Style="{StaticResource Caption}"
+                                                   Margin="0,4,0,0" />
+                                        <TextBlock Text="{Binding BrowserTrustNote}"
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,6,0,0" />
+
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                            <Button Content="Configure browsers"
+                                                    Command="{Binding ConfigureBrowserTrustCommand}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Padding="12,5"
+                                                    FontSize="10.5"
+                                                    Margin="0,0,6,0" />
+                                            <Button Content="Refresh"
+                                                    Command="{Binding RefreshBrowserTrustCommand}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Padding="12,5"
+                                                    FontSize="10.5" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- ==================== READINESS ==================== -->
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=SettingsReadinessSection, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Permissions &amp; readiness"
+                                               Style="{StaticResource SectionTitle}"
+                                               FontSize="16" />
+                                    <TextBlock Text="What DoorNet can use on this machine right now."
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+
+                                <Border Style="{StaticResource Card}" Padding="16,10">
+                                    <StackPanel>
+                                        <TextBlock Text="System checks" Style="{StaticResource SectionTitle}" Margin="0,4,0,2" />
+
+                                        <Border Style="{StaticResource SettingsRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Width="7" Height="7" Margin="0,4,10,0" VerticalAlignment="Top">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsElevated}" Value="True">
+                                                                    <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Administrator"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding ElevationStatusText}"
+                                                               Style="{StaticResource Caption}"
+                                                               FontSize="10"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <Border Style="{StaticResource SettingsRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Width="7" Height="7" Margin="0,4,10,0" VerticalAlignment="Top">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsNpcapInstalled}" Value="True">
+                                                                    <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Npcap packet capture"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding NpcapStatusText}"
+                                                               Style="{StaticResource Caption}"
+                                                               FontSize="10"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <Border Style="{StaticResource SettingsRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Width="7" Height="7" Margin="0,4,10,0" VerticalAlignment="Top">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource TextMutedBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsHttpsProxyRunning}" Value="True">
+                                                                    <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Windows system proxy"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding ProxyStatusText}"
+                                                               Style="{StaticResource Caption}"
+                                                               FontSize="10"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+
+                                        <Border Style="{StaticResource SettingsRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Ellipse Width="7" Height="7" Margin="0,4,10,0" VerticalAlignment="Top">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsCertificateInstalled}" Value="True">
+                                                                    <Setter Property="Fill" Value="{DynamicResource WarnBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding IsCertificateTrusted}" Value="True">
+                                                                    <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Interception certificate"
+                                                               FontSize="11.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock Text="{Binding CertificateTrustStatus}"
+                                                               Style="{StaticResource Caption}"
+                                                               FontSize="10"
+                                                               TextWrapping="Wrap"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                     <Button Content="Restart elevated"
                                             Command="{Binding RestartElevatedCommand}"
                                             Visibility="{Binding CanOfferElevation, Converter={StaticResource BoolToVis}}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
-                                            FontSize="10.5"
+                                            Style="{StaticResource PrimaryButton}"
                                             Margin="0,0,6,0" />
                                     <Button Content="Certificate manager"
                                             Command="{Binding OpenCertificateManagerCommand}"
                                             Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
+                                            Padding="12,5"
                                             FontSize="10.5" />
                                 </StackPanel>
 
-                                <TextBlock Text="Packet capture needs Npcap and administrator rights. Browsers also need the certificate trusted — use Install certificate or Configure browsers above."
+                                <TextBlock Text="Packet capture needs Npcap and administrator rights. Browsers also need the certificate trusted — use HTTPS &amp; trust to install it."
                                            Style="{StaticResource Caption}"
                                            FontSize="10"
                                            TextWrapping="Wrap"
-                                           Margin="0,8,0,0" />
+                                           Margin="0,10,0,0" />
                             </StackPanel>
-                        </Border>
 
-                        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                            <StackPanel>
-                                <TextBlock Text="VirusTotal" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="{Binding ReputationStatusText}"
-                                           Style="{StaticResource Caption}"
-                                           Margin="0,4,0,0" />
-                                <TextBlock Text="Optional. When a key is present, the executable behind each first-access alert is hashed and looked up on VirusTotal; the verdict appears on that alert. The key comes from here first, then the VIRUSTOTAL_API_KEY environment variable, then .env."
-                                           Style="{StaticResource Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,8,0,0" />
-
-                                <Grid Margin="0,12,0,0"
-                                      Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVis}}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBox Grid.Column="0"
-                                             Style="{StaticResource Input}"
-                                             Text="{Binding ApiKeyDisplayText, Mode=OneWay}"
-                                             IsReadOnly="True"
-                                             FontFamily="Consolas, Cascadia Mono, monospace"
-                                             ToolTip="The saved key. It stays masked until you press Show." />
-                                    <Button Grid.Column="1"
-                                            Content="{Binding ApiKeyRevealText}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="12,5"
-                                            FontSize="11"
-                                            Margin="8,0,6,0"
-                                            Command="{Binding ToggleApiKeyRevealCommand}" />
-                                    <Button Grid.Column="2"
-                                            Content="Remove"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="12,5"
-                                            FontSize="11"
-                                            Command="{Binding ClearApiKeyCommand}" />
-                                </Grid>
-
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <TextBox Grid.Column="0"
-                                             Style="{StaticResource Input}"
-                                             Text="{Binding ApiKeyInput, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Paste a new VirusTotal API key here, then press Save key. It is stored locally in settings.json." />
-                                    <Button Grid.Column="1"
-                                            Content="Save key"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="12,5"
-                                            FontSize="11"
-                                            Margin="8,0,0,0"
-                                            Command="{Binding SaveApiKeyCommand}" />
-                                </Grid>
-
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <Button Content="Scan file…"
-                                            Command="{Binding ScanFileCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,5"
-                                            FontSize="10.5"
-                                            Margin="0,0,8,0" />
-                                    <TextBlock Text="{Binding VirusTotalScanStatus}"
-                                               Visibility="{Binding HasVirusTotalScanStatus, Converter={StaticResource BoolToVis}}"
+                            <!-- ==================== VIRUSTOTAL ==================== -->
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=SettingsVirusTotalSection, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="VirusTotal"
+                                               Style="{StaticResource SectionTitle}"
+                                               FontSize="16" />
+                                    <TextBlock Text="Optional file-reputation checks for newly seen applications."
                                                Style="{StaticResource Caption}"
-                                               VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis" />
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
                                 </StackPanel>
 
-                                <TextBlock Text="Only SHA-256 hashes of newly seen executables are sent — never URLs, document contents or private addresses. Results are cached for a day and requests are spaced to respect the free tier."
+                                <Border Style="{StaticResource Card}" Padding="16,14">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Reputation lookups" Style="{StaticResource SectionTitle}" />
+                                            <TextBlock Text="{Binding ReputationStatusText}"
+                                                       Style="{StaticResource Caption}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,4,0,0" />
+                                        </StackPanel>
+                                        <Border Grid.Column="1"
+                                                Background="{DynamicResource BadgeBrush}"
+                                                BorderBrush="{DynamicResource LineBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="6"
+                                                Padding="8,3"
+                                                VerticalAlignment="Top">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource TextMutedBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasApiKey}" Value="True">
+                                                                    <Setter Property="Fill" Value="{DynamicResource DownloadBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <TextBlock Text="{Binding VirusTotalStateText}"
+                                                           FontSize="10"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasApiKey}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource DownloadBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="API key" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Stored locally. The VIRUSTOTAL_API_KEY environment variable and .env are also accepted."
+                                                   Style="{StaticResource Caption}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" />
+
+                                        <Grid Margin="0,12,0,0"
+                                              Visibility="{Binding HasApiKey, Converter={StaticResource BoolToVis}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBox Grid.Column="0"
+                                                     Style="{StaticResource Input}"
+                                                     Text="{Binding ApiKeyDisplayText, Mode=OneWay}"
+                                                     IsReadOnly="True"
+                                                     FontFamily="Consolas, Cascadia Mono, monospace"
+                                                     ToolTip="The saved key. It stays masked until you press Show." />
+                                            <Button Grid.Column="1"
+                                                    Content="{Binding ApiKeyRevealText}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Padding="12,5"
+                                                    FontSize="10.5"
+                                                    Margin="8,0,6,0"
+                                                    Command="{Binding ToggleApiKeyRevealCommand}" />
+                                            <Button Grid.Column="2"
+                                                    Content="Remove"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Padding="12,5"
+                                                    FontSize="10.5"
+                                                    Command="{Binding ClearApiKeyCommand}" />
+                                        </Grid>
+
+                                        <Grid Margin="0,10,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBox Grid.Column="0"
+                                                     Style="{StaticResource Input}"
+                                                     Text="{Binding ApiKeyInput, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="Paste a new VirusTotal API key here, then press Save key." />
+                                            <Button Grid.Column="1"
+                                                    Content="Save key"
+                                                    Style="{StaticResource PrimaryButton}"
+                                                    Margin="8,0,0,0"
+                                                    Command="{Binding SaveApiKeyCommand}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource Card}" Padding="16,14" Margin="0,12,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="Scan a file" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Hash a file and look it up without uploading the file."
+                                                   Style="{StaticResource Caption}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                            <Button Content="Choose file…"
+                                                    Command="{Binding ScanFileCommand}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Padding="12,5"
+                                                    FontSize="10.5"
+                                                    Margin="0,0,10,0" />
+                                            <TextBlock Text="{Binding VirusTotalScanStatus}"
+                                                       Visibility="{Binding HasVirusTotalScanStatus, Converter={StaticResource BoolToVis}}"
+                                                       Style="{StaticResource Caption}"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <TextBlock Text="Only SHA-256 hashes of newly seen executables are sent — never URLs, document contents or private addresses. Results are cached for a day."
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,8,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- ==================== ALLOWED APPS ==================== -->
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=SettingsAllowedAppsSection, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Allowed apps"
+                                               Style="{StaticResource SectionTitle}"
+                                               FontSize="16" />
+                                    <TextBlock Text="Applications you allowed from the first-access alert. They no longer raise that alert."
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+
+                                <Border Style="{StaticResource Card}" Padding="16,14">
+                                    <StackPanel>
+                                        <TextBlock Text="Alert exceptions" Style="{StaticResource SectionTitle}" />
+                                        <TextBlock Text="Remove an entry to start seeing first-access alerts for it again."
+                                                   Style="{StaticResource Caption}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" />
+
+                                        <Grid Margin="0,6,0,0">
+                                            <ItemsControl ItemsSource="{Binding AllowedApps}" controls:RowSelection.Enabled="True">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Style="{StaticResource SettingsRow}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                </Grid.ColumnDefinitions>
+
+                                                                <Border Width="24" Height="24"
+                                                                        CornerRadius="6"
+                                                                        Background="{DynamicResource BadgeBrush}"
+                                                                        BorderBrush="{DynamicResource LineBrush}"
+                                                                        BorderThickness="1"
+                                                                        Margin="0,0,10,0">
+                                                                    <TextBlock Text="&#xE8FD;"
+                                                                               FontFamily="{StaticResource GlyphFont}"
+                                                                               FontSize="11"
+                                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                                               HorizontalAlignment="Center"
+                                                                               VerticalAlignment="Center" />
+                                                                </Border>
+
+                                                                <TextBlock Grid.Column="1"
+                                                                           Text="{Binding}"
+                                                                           FontSize="11"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                           TextTrimming="CharacterEllipsis"
+                                                                           ToolTip="{Binding}"
+                                                                           VerticalAlignment="Center" />
+
+                                                                <Button Grid.Column="2"
+                                                                        Content="Remove"
+                                                                        Style="{StaticResource GhostButton}"
+                                                                        Padding="10,3"
+                                                                        FontSize="10.5"
+                                                                        Command="{Binding DataContext.RemoveAllowedAppCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                        CommandParameter="{Binding}" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <Border Background="{DynamicResource SurfaceAltBrush}"
+                                                    BorderBrush="{DynamicResource LineSoftBrush}"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="18"
+                                                    Margin="0,6,0,0">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasAllowedApps}" Value="True">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel HorizontalAlignment="Center">
+                                                    <TextBlock Text="&#xE8FD;"
+                                                               FontFamily="{StaticResource GlyphFont}"
+                                                               FontSize="22"
+                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               HorizontalAlignment="Center" />
+                                                    <TextBlock Text="No exceptions yet"
+                                                               FontSize="12"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               HorizontalAlignment="Center"
+                                                               Margin="0,6,0,0" />
+                                                    <TextBlock Text="Allow an app from an Alerts row to stop its first-access alert."
+                                                               Style="{StaticResource Caption}"
+                                                               FontSize="10"
+                                                               TextWrapping="Wrap"
+                                                               TextAlignment="Center"
+                                                               Margin="0,3,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- ==================== RESET ==================== -->
+                            <StackPanel Visibility="{Binding IsChecked, ElementName=SettingsResetSection, Converter={StaticResource BoolToVis}}">
+                                <StackPanel Margin="0,0,0,12">
+                                    <TextBlock Text="Reset &amp; cleanup"
+                                               Style="{StaticResource SectionTitle}"
+                                               FontSize="16" />
+                                    <TextBlock Text="Return the network settings on this PC to their pre-DoorNet state."
+                                               Style="{StaticResource Caption}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+
+                                <Border Background="{DynamicResource DangerSoftBrush}"
+                                        BorderBrush="{DynamicResource DangerSoftBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="12"
+                                        Padding="16,14">
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="&#xE7BA;"
+                                                       FontFamily="{StaticResource GlyphFont}"
+                                                       FontSize="16"
+                                                       Foreground="{DynamicResource DangerBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,8,0" />
+                                            <TextBlock Text="Remove every DoorNet system change"
+                                                       FontSize="13"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+
+                                        <TextBlock Text="Use this before uninstalling, or if another app lost internet access after DoorNet was used."
+                                                   Style="{StaticResource Caption}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,6,0,10" />
+
+                                        <StackPanel Margin="0,0,0,10">
+                                            <TextBlock Text="•  DoorNet firewall rules for blocked applications"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Margin="0,2,0,0" />
+                                            <TextBlock Text="•  Website-blocker hosts section and the DNS cache"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Margin="0,2,0,0" />
+                                            <TextBlock Text="•  System proxy settings saved by HTTPS capture"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Margin="0,2,0,0" />
+                                            <TextBlock Text="•  Interception certificate and browser trust entries"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Margin="0,2,0,0" />
+                                        </StackPanel>
+
+                                        <TextBlock Text="DoorNet settings, saved places and cached blocklists are kept."
+                                                   Style="{StaticResource Caption}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,12" />
+
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="{Binding ResetButtonText}"
+                                                    Command="{Binding ResetDoorNetChangesCommand}"
+                                                    IsEnabled="{Binding ResetButtonEnabled}"
+                                                    Style="{StaticResource DangerButton}"
+                                                    AutomationProperties.Name="Reset DoorNet changes" />
+                                        </StackPanel>
+
+                                        <Border Background="{DynamicResource SurfaceAltBrush}"
+                                                BorderBrush="{DynamicResource LineSoftBrush}"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10,8"
+                                                Margin="0,12,0,0"
+                                                Visibility="{Binding HasResetStatus, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding ResetStatusText}"
+                                                       Style="{StaticResource Caption}"
+                                                       FontSize="10"
+                                                       TextWrapping="Wrap" />
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+
+                                <TextBlock Text="Requires administrator rights. If DoorNet is not elevated, the reset offers to restart it elevated first."
                                            Style="{StaticResource Caption}"
                                            FontSize="10"
                                            TextWrapping="Wrap"
-                                           Margin="0,6,0,0" />
+                                           Margin="0,10,0,0" />
                             </StackPanel>
-                        </Border>
 
-                        <Border Style="{StaticResource Card}" Margin="0,12,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Apps allowed to connect" Style="{StaticResource SectionTitle}" />
-                                <TextBlock Text="Applications you allowed from an app-access alert. They no longer raise one when they go online."
-                                           Style="{StaticResource Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,4,0,0" />
-
-                                <ItemsControl ItemsSource="{Binding AllowedApps}" controls:RowSelection.Enabled="True" Margin="0,8,0,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Style="{StaticResource HoverRow}" Padding="0,6"
-                                                    BorderBrush="{DynamicResource LineSoftBrush}"
-                                                    BorderThickness="0,0,0,1">
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-
-                                                    <TextBlock Grid.Column="0"
-                                                               Text="{Binding}"
-                                                               FontSize="11"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               ToolTip="{Binding}"
-                                                               VerticalAlignment="Center" />
-
-                                                    <Button Grid.Column="1"
-                                                            Content="Remove"
-                                                            Style="{StaticResource GhostButton}"
-                                                            Padding="10,3"
-                                                            FontSize="10.5"
-                                                            Command="{Binding DataContext.RemoveAllowedAppCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                            CommandParameter="{Binding}" />
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <TextBlock Text="No applications allowed yet."
-                                           Margin="0,6,0,0">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding HasAllowedApps}" Value="False">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </StackPanel>
-                        </Border>
-
-                    </StackPanel>
-                </ScrollViewer>
+                        </Grid>
+                    </ScrollViewer>
+                </Grid>
             </Grid>
         </Grid>
 

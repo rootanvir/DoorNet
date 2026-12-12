@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using DoorNet.App.Platform;
+using DoorNet.Capture;
 
 namespace DoorNet.App;
 
@@ -10,6 +11,42 @@ public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        // Hidden helper used while HTTPS capture is running. It waits for the main DoorNet
+        // process to exit and restores the system proxy if the app crashed or was killed.
+        var guardIndex = Array.FindIndex(
+            e.Args,
+            arg => string.Equals(arg, "--proxy-guard", StringComparison.OrdinalIgnoreCase));
+
+        if (guardIndex >= 0
+            && guardIndex + 1 < e.Args.Length
+            && int.TryParse(e.Args[guardIndex + 1], out var parentProcessId))
+        {
+            Guid? sessionId = null;
+            if (guardIndex + 2 < e.Args.Length
+                && Guid.TryParse(e.Args[guardIndex + 2], out var parsedSession))
+            {
+                sessionId = parsedSession;
+            }
+
+            var guardSettings = SettingsStore.Load();
+            HttpsProxySource.KeepCertificateOnStop = guardSettings.KeepCertificateInstalled;
+            HttpsProxySource.RunProxyGuard(parentProcessId, sessionId);
+            Shutdown();
+            return;
+        }
+
+        // One-shot logon recovery, registered only while HTTPS capture is active. It runs
+        // after a forced reboot/power loss that killed both the app and its proxy guard.
+        if (e.Args.Any(arg =>
+                string.Equals(arg, "--recover-proxy", StringComparison.OrdinalIgnoreCase)))
+        {
+            var recoverySettings = SettingsStore.Load();
+            HttpsProxySource.KeepCertificateOnStop = recoverySettings.KeepCertificateInstalled;
+            HttpsProxySource.RecoverAbandonedProxy();
+            Shutdown();
+            return;
+        }
+
         var settings = SettingsStore.Load();
 
         ThemeManager.Apply(
@@ -36,6 +73,19 @@ public partial class App : Application
         var window = new MainWindow();
         MainWindow = window;
         window.Show();
+
+        // A normal window close disposes the view-model, but Windows logoff/shutdown can
+        // bypass Closed. Restore the system proxy before the session goes away.
+        SessionEnding += (_, _) =>
+        {
+            try
+            {
+                (MainWindow as MainWindow)?.ViewModel.Dispose();
+            }
+            catch (Exception)
+            {
+            }
+        };
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;
     }
